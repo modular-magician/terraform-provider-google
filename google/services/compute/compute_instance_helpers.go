@@ -727,6 +727,14 @@ func flattenNetworkInterfaces(d *schema.ResourceData, config *transport_tpg.Conf
 		} else if !ok && iface["name"] != nil {
 			log.Printf("[WARN] flattenNetworkInterfaces: unexpected type for name at index %d: %T", i, iface["name"])
 		}
+		if internalNicLoadBalancingIpv6Address, ok := iface["internalNicLoadBalancingIpv6Address"].(string); ok && internalNicLoadBalancingIpv6Address != "" {
+			flattened[i]["internal_nic_load_balancing_ipv6_address"] = internalNicLoadBalancingIpv6Address
+		} else if !ok && iface["internalNicLoadBalancingIpv6Address"] != nil {
+			log.Printf("[WARN] flattenNetworkInterfaces: unexpected type for internalNicLoadBalancingIpv6Address at index %d: %T", i, iface["internalNicLoadBalancingIpv6Address"])
+		}
+		if iface["internalNicLoadBalancingIpv6PrefixLength"] != nil {
+			flattened[i]["internal_nic_load_balancing_ipv6_prefix_length"] = flattenNetworkInterfaceInt64(iface["internalNicLoadBalancingIpv6PrefixLength"])
+		}
 		if internalIP == "" {
 			internalIP = networkIP
 		}

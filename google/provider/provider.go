@@ -1106,6 +1106,11 @@ func Provider() *schema.Provider {
 				Optional:     true,
 				ValidateFunc: ValidateCustomEndpoint,
 			},
+			"translate_custom_endpoint": &schema.Schema{
+				Type:         schema.TypeString,
+				Optional:     true,
+				ValidateFunc: ValidateCustomEndpoint,
+			},
 			"vector_search_custom_endpoint": &schema.Schema{
 				Type:         schema.TypeString,
 				Optional:     true,

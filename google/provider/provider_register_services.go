@@ -97,6 +97,7 @@ import (
 	_ "github.com/hashicorp/terraform-provider-google/google/services/developerconnect"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/dialogflow"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/dialogflowcx"
+	_ "github.com/hashicorp/terraform-provider-google/google/services/dialogflowv2"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/discoveryengine"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/dns"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/documentai"

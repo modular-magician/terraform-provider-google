@@ -31,7 +31,7 @@ import (
 
 	"github.com/hashicorp/terraform-provider-google/google/acctest"
 	"github.com/hashicorp/terraform-provider-google/google/envvar"
-	_ "github.com/hashicorp/terraform-provider-google/google/services/compute"
+	"github.com/hashicorp/terraform-provider-google/google/services/compute"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/networksecurity"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/resourcemanager"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/tags"
@@ -62,6 +62,8 @@ func TestAccComputeNetworkFirewallPolicyPacketMirroringRuleListQuery_generated(t
 		"project":                     envvar.GetTestProjectFromEnv(),
 		"random_suffix":               randomSuffix,
 	}
+
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/firewallPolicies/{{firewall_policy}}", compute.ComputeNetworkFirewallPolicyPacketMirroringRuleApiVersion)
 
 	var listDisplayName acctest.ListDisplayName
 	var listScope acctest.ListScopeCapture

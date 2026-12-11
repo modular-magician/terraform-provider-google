@@ -31,7 +31,7 @@ import (
 
 	"github.com/hashicorp/terraform-provider-google/google/acctest"
 	"github.com/hashicorp/terraform-provider-google/google/envvar"
-	_ "github.com/hashicorp/terraform-provider-google/google/services/compute"
+	"github.com/hashicorp/terraform-provider-google/google/services/compute"
 )
 
 var (
@@ -54,6 +54,8 @@ func TestAccComputeRegionTargetHttpProxyListQuery_generated(t *testing.T) {
 		"project":                       envvar.GetTestProjectFromEnv(),
 		"random_suffix":                 randomSuffix,
 	}
+
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/regions/{{region}}/targetHttpProxies", compute.ComputeRegionTargetHttpProxyApiVersion)
 
 	var listDisplayName acctest.ListDisplayName
 	var listScope acctest.ListScopeCapture

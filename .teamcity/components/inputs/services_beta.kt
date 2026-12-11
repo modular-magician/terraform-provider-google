@@ -416,6 +416,11 @@ var ServicesListBeta = mapOf(
         "displayName" to "Dialogflowcx",
         "path" to "./google-beta/services/dialogflowcx"
     ),
+    "dialogflowv2" to mapOf(
+        "name" to "dialogflowv2",
+        "displayName" to "Dialogflowv2",
+        "path" to "./google-beta/services/dialogflowv2"
+    ),
     "discoveryengine" to mapOf(
         "name" to "discoveryengine",
         "displayName" to "Discoveryengine",
@@ -455,6 +460,11 @@ var ServicesListBeta = mapOf(
         "name" to "eventarc",
         "displayName" to "Eventarc",
         "path" to "./google-beta/services/eventarc"
+    ),
+    "faultinjectiontesting" to mapOf(
+        "name" to "faultinjectiontesting",
+        "displayName" to "Fault Injection Testing",
+        "path" to "./google-beta/services/faultinjectiontesting"
     ),
     "filestore" to mapOf(
         "name" to "filestore",

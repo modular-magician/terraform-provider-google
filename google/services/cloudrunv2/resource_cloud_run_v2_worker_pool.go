@@ -3446,7 +3446,7 @@ func expandCloudRunV2WorkerPoolScaling(v interface{}, d tpgresource.TerraformRes
 	transformedManualInstanceCount, err := expandCloudRunV2WorkerPoolScalingManualInstanceCount(original["manual_instance_count"], d, config)
 	if err != nil {
 		return nil, err
-	} else {
+	} else if val := reflect.ValueOf(transformedManualInstanceCount); val.IsValid() && !tpgresource.IsEmptyValue(val) {
 		transformed["manualInstanceCount"] = transformedManualInstanceCount
 	}
 
@@ -3465,8 +3465,27 @@ func expandCloudRunV2WorkerPoolScalingMaxInstanceCount(v interface{}, d tpgresou
 	return v, nil
 }
 
+// expandCloudRunV2WorkerPoolScalingManualInstanceCount preserves sending `manualInstanceCount: 0`
+// for manual scaling while omitting `manualInstanceCount` when automatic scaling is configured.
 func expandCloudRunV2WorkerPoolScalingManualInstanceCount(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
-	return v, nil
+	val, ok := v.(int)
+	if !ok {
+		return nil, nil
+	}
+	if val != 0 {
+		return val, nil
+	}
+	if d.Get("scaling.0.scaling_mode") == "AUTOMATIC" {
+		return nil, nil
+	}
+	if min, ok := d.Get("scaling.0.min_instance_count").(int); ok && min != 0 {
+		return nil, nil
+	}
+	if max, ok := d.Get("scaling.0.max_instance_count").(int); ok && max != 0 {
+		return nil, nil
+	}
+	zero := int64(0)
+	return &zero, nil
 }
 
 func expandCloudRunV2WorkerPoolTemplate(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {

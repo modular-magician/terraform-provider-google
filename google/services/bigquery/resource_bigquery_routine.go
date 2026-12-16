@@ -139,8 +139,8 @@ If language=SQL, it is the substring inside (but excluding) the parentheses.`,
 				Type:         schema.TypeString,
 				Required:     true,
 				ForceNew:     true,
-				ValidateFunc: verify.ValidateEnum([]string{"SCALAR_FUNCTION", "PROCEDURE", "TABLE_VALUED_FUNCTION"}),
-				Description:  `The type of routine. Possible values: ["SCALAR_FUNCTION", "PROCEDURE", "TABLE_VALUED_FUNCTION"]`,
+				ValidateFunc: verify.ValidateEnum([]string{"SCALAR_FUNCTION", "PROCEDURE", "TABLE_VALUED_FUNCTION", "AGGREGATE_FUNCTION"}),
+				Description:  `The type of routine. Possible values: ["SCALAR_FUNCTION", "PROCEDURE", "TABLE_VALUED_FUNCTION", "AGGREGATE_FUNCTION"]`,
 			},
 			"arguments": {
 				Type:        schema.TypeList,
@@ -167,6 +167,14 @@ a different value for the same schema, e.g. it switched the order of values
 or replaced STRUCT field type with RECORD field type, we currently cannot
 suppress the recurring diff this causes. As a workaround, we recommend using
 the schema as returned by the API.`,
+						},
+						"is_aggregate": {
+							Type:     schema.TypeBool,
+							Optional: true,
+							Description: `Whether the argument is an aggregate function parameter. Can only be set when
+'routine_type' is 'AGGREGATE_FUNCTION'. If 'false', it is equivalent to adding a
+'NOT AGGREGATE' clause in DDL; if unset or 'true', it is equivalent to omitting the
+'NOT AGGREGATE' clause.`,
 						},
 						"mode": {
 							Type:         schema.TypeString,
@@ -236,6 +244,58 @@ the schema as returned by the API.`,
 				ValidateFunc: verify.ValidateEnum([]string{"DETERMINISM_LEVEL_UNSPECIFIED", "DETERMINISTIC", "NOT_DETERMINISTIC", ""}),
 				Description:  `The determinism level of the JavaScript UDF if defined. Possible values: ["DETERMINISM_LEVEL_UNSPECIFIED", "DETERMINISTIC", "NOT_DETERMINISTIC"]`,
 			},
+			"external_runtime_options": {
+				Type:     schema.TypeList,
+				Optional: true,
+				Description: `Options for the runtime of the external system.
+This field is only applicable for Python UDFs.`,
+				MaxItems: 1,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"container_cpu": {
+							Type:     schema.TypeFloat,
+							Optional: true,
+							Description: `Amount of CPU provisioned for a Python UDF container instance. For more
+information, see [Configure container limits for Python
+UDFs](https://cloud.google.com/bigquery/docs/user-defined-functions-python#configure-container-limits)`,
+						},
+						"container_memory": {
+							Type:     schema.TypeString,
+							Optional: true,
+							Description: `Amount of memory provisioned for a Python UDF container instance. Format:
+{number}{unit} where unit is one of "M", "G", "Mi" and "Gi" (e.g. 1G,
+512Mi). If not specified, the default value is 512Mi. For more information,
+see [Configure container limits for Python
+UDFs](https://cloud.google.com/bigquery/docs/user-defined-functions-python#configure-container-limits)`,
+						},
+						"container_request_concurrency": {
+							Type:     schema.TypeString,
+							Optional: true,
+							Description: `Maximum number of concurrent requests per Python UDF container instance. For more
+information, see [Configure container limits for Python
+UDFs](https://cloud.google.com/bigquery/docs/user-defined-functions-python#configure-container-limits)`,
+						},
+						"max_batching_rows": {
+							Type:     schema.TypeString,
+							Optional: true,
+							Description: `Maximum number of rows in each batch sent to the external runtime. If
+absent or if 0, BigQuery dynamically decides the number of rows in a batch.`,
+						},
+						"runtime_connection": {
+							Type:     schema.TypeString,
+							Optional: true,
+							Description: `Fully qualified name of the connection whose service account will be used
+to execute the code in the container. Format:
+'"projects/{project_id}/locations/{location_id}/connections/{connection_id}"'`,
+						},
+						"runtime_version": {
+							Type:        schema.TypeString,
+							Optional:    true,
+							Description: `Language runtime version. Example: 'python-3.11'.`,
+						},
+					},
+				},
+			},
 			"imported_libraries": {
 				Type:     schema.TypeList,
 				Optional: true,
@@ -250,6 +310,33 @@ imported JAVASCRIPT libraries.`,
 				Optional:     true,
 				ValidateFunc: verify.ValidateEnum([]string{"SQL", "JAVASCRIPT", "PYTHON", "JAVA", "SCALA", ""}),
 				Description:  `The language of the routine. Possible values: ["SQL", "JAVASCRIPT", "PYTHON", "JAVA", "SCALA"]`,
+			},
+			"python_options": {
+				Type:        schema.TypeList,
+				Optional:    true,
+				Description: `Options for a user-defined Python function.`,
+				MaxItems:    1,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"entry_point": {
+							Type:     schema.TypeString,
+							Required: true,
+							Description: `The name of the function defined in Python code as the entry point when the
+Python UDF is invoked.`,
+						},
+						"packages": {
+							Type:     schema.TypeList,
+							Optional: true,
+							Description: `A list of Python package names along with versions to be installed.
+Example: ["pandas>=2.1", "google-cloud-translate==3.11"]. For more
+information, see [Use third-party
+packages](https://cloud.google.com/bigquery/docs/user-defined-functions-python#third-party-packages).`,
+							Elem: &schema.Schema{
+								Type: schema.TypeString,
+							},
+						},
+					},
+				},
 			},
 			"remote_function_options": {
 				Type:        schema.TypeList,
@@ -408,6 +495,15 @@ An object containing a list of "key": value pairs. Example: { "name": "wrench", 
 					},
 				},
 			},
+			"strict_mode": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Description: `Use this option to catch many common errors in a procedure body. If 'true' (the API
+default), the procedure body is further checked for errors such as non-existent tables or
+columns, and the request fails if the body fails any of these checks. If 'false', the
+procedure body is checked only for syntax. For procedures that invoke themselves
+recursively, set this to 'false' to avoid non-existent procedure errors during validation.`,
+			},
 			"creation_time": {
 				Type:     schema.TypeInt,
 				Computed: true,
@@ -523,6 +619,12 @@ func resourceBigQueryRoutineCreate(d *schema.ResourceData, meta interface{}) err
 	} else if v, ok := d.GetOkExists("security_mode"); !tpgresource.IsEmptyValue(reflect.ValueOf(securityModeProp)) && (ok || !reflect.DeepEqual(v, securityModeProp)) {
 		obj["securityMode"] = securityModeProp
 	}
+	strictModeProp, err := expandBigQueryRoutineStrictMode(d.Get("strict_mode"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("strict_mode"); !tpgresource.IsEmptyValue(reflect.ValueOf(strictModeProp)) && (ok || !reflect.DeepEqual(v, strictModeProp)) {
+		obj["strictMode"] = strictModeProp
+	}
 	sparkOptionsProp, err := expandBigQueryRoutineSparkOptions(d.Get("spark_options"), d, config)
 	if err != nil {
 		return err
@@ -534,6 +636,23 @@ func resourceBigQueryRoutineCreate(d *schema.ResourceData, meta interface{}) err
 		return err
 	} else if v, ok := d.GetOkExists("remote_function_options"); !tpgresource.IsEmptyValue(reflect.ValueOf(remoteFunctionOptionsProp)) && (ok || !reflect.DeepEqual(v, remoteFunctionOptionsProp)) {
 		obj["remoteFunctionOptions"] = remoteFunctionOptionsProp
+	}
+	pythonOptionsProp, err := expandBigQueryRoutinePythonOptions(d.Get("python_options"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("python_options"); !tpgresource.IsEmptyValue(reflect.ValueOf(pythonOptionsProp)) && (ok || !reflect.DeepEqual(v, pythonOptionsProp)) {
+		obj["pythonOptions"] = pythonOptionsProp
+	}
+	externalRuntimeOptionsProp, err := expandBigQueryRoutineExternalRuntimeOptions(d.Get("external_runtime_options"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("external_runtime_options"); !tpgresource.IsEmptyValue(reflect.ValueOf(externalRuntimeOptionsProp)) && (ok || !reflect.DeepEqual(v, externalRuntimeOptionsProp)) {
+		obj["externalRuntimeOptions"] = externalRuntimeOptionsProp
+	}
+
+	obj, err = resourceBigQueryRoutineEncoder(d, meta, obj)
+	if err != nil {
+		return err
 	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/datasets/{{dataset_id}}/routines")
@@ -748,6 +867,12 @@ func resourceBigQueryRoutineUpdate(d *schema.ResourceData, meta interface{}) err
 	} else if v, ok := d.GetOkExists("security_mode"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, securityModeProp)) {
 		obj["securityMode"] = securityModeProp
 	}
+	strictModeProp, err := expandBigQueryRoutineStrictMode(d.Get("strict_mode"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("strict_mode"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, strictModeProp)) {
+		obj["strictMode"] = strictModeProp
+	}
 	sparkOptionsProp, err := expandBigQueryRoutineSparkOptions(d.Get("spark_options"), d, config)
 	if err != nil {
 		return err
@@ -759,6 +884,23 @@ func resourceBigQueryRoutineUpdate(d *schema.ResourceData, meta interface{}) err
 		return err
 	} else if v, ok := d.GetOkExists("remote_function_options"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, remoteFunctionOptionsProp)) {
 		obj["remoteFunctionOptions"] = remoteFunctionOptionsProp
+	}
+	pythonOptionsProp, err := expandBigQueryRoutinePythonOptions(d.Get("python_options"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("python_options"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, pythonOptionsProp)) {
+		obj["pythonOptions"] = pythonOptionsProp
+	}
+	externalRuntimeOptionsProp, err := expandBigQueryRoutineExternalRuntimeOptions(d.Get("external_runtime_options"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("external_runtime_options"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, externalRuntimeOptionsProp)) {
+		obj["externalRuntimeOptions"] = externalRuntimeOptionsProp
+	}
+
+	obj, err = resourceBigQueryRoutineEncoder(d, meta, obj)
+	if err != nil {
+		return err
 	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/datasets/{{dataset_id}}/routines/{{routine_id}}")
@@ -952,6 +1094,7 @@ func flattenBigQueryRoutineArguments(v interface{}, d *schema.ResourceData, conf
 			"mode":          flattenBigQueryRoutineArgumentsMode(original["mode"], d, config),
 			"data_type":     flattenBigQueryRoutineArgumentsDataType(original["dataType"], d, config),
 			"table_type":    flattenBigQueryRoutineArgumentsTableType(original["tableType"], d, config),
+			"is_aggregate":  flattenBigQueryRoutineArgumentsIsAggregate(original["isAggregate"], d, config),
 		})
 	}
 	return transformed
@@ -1027,6 +1170,10 @@ func flattenBigQueryRoutineArgumentsTableTypeColumnsType(v interface{}, d *schem
 	return string(b)
 }
 
+func flattenBigQueryRoutineArgumentsIsAggregate(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
 func flattenBigQueryRoutineReturnType(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	if v == nil {
 		return nil
@@ -1070,6 +1217,10 @@ func flattenBigQueryRoutineDataGovernanceType(v interface{}, d *schema.ResourceD
 }
 
 func flattenBigQueryRoutineSecurityMode(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutineStrictMode(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	return v
 }
 
@@ -1179,6 +1330,76 @@ func flattenBigQueryRoutineRemoteFunctionOptionsMaxBatchingRows(v interface{}, d
 	return v
 }
 
+func flattenBigQueryRoutinePythonOptions(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["entry_point"] =
+		flattenBigQueryRoutinePythonOptionsEntryPoint(original["entryPoint"], d, config)
+	transformed["packages"] =
+		flattenBigQueryRoutinePythonOptionsPackages(original["packages"], d, config)
+	return []interface{}{transformed}
+}
+func flattenBigQueryRoutinePythonOptionsEntryPoint(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutinePythonOptionsPackages(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutineExternalRuntimeOptions(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["container_memory"] =
+		flattenBigQueryRoutineExternalRuntimeOptionsContainerMemory(original["containerMemory"], d, config)
+	transformed["container_cpu"] =
+		flattenBigQueryRoutineExternalRuntimeOptionsContainerCpu(original["containerCpu"], d, config)
+	transformed["runtime_connection"] =
+		flattenBigQueryRoutineExternalRuntimeOptionsRuntimeConnection(original["runtimeConnection"], d, config)
+	transformed["max_batching_rows"] =
+		flattenBigQueryRoutineExternalRuntimeOptionsMaxBatchingRows(original["maxBatchingRows"], d, config)
+	transformed["runtime_version"] =
+		flattenBigQueryRoutineExternalRuntimeOptionsRuntimeVersion(original["runtimeVersion"], d, config)
+	transformed["container_request_concurrency"] =
+		flattenBigQueryRoutineExternalRuntimeOptionsContainerRequestConcurrency(original["containerRequestConcurrency"], d, config)
+	return []interface{}{transformed}
+}
+func flattenBigQueryRoutineExternalRuntimeOptionsContainerMemory(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutineExternalRuntimeOptionsContainerCpu(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutineExternalRuntimeOptionsRuntimeConnection(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutineExternalRuntimeOptionsMaxBatchingRows(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutineExternalRuntimeOptionsRuntimeVersion(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenBigQueryRoutineExternalRuntimeOptionsContainerRequestConcurrency(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
 func expandBigQueryRoutineRoutineReference(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 
 	transformed := make(map[string]interface{})
@@ -1244,6 +1465,13 @@ func expandBigQueryRoutineArguments(v interface{}, d tpgresource.TerraformResour
 			return nil, err
 		} else if val := reflect.ValueOf(transformedTableType); val.IsValid() && !tpgresource.IsEmptyValue(val) {
 			transformed["tableType"] = transformedTableType
+		}
+
+		transformedIsAggregate, err := expandBigQueryRoutineArgumentsIsAggregate(original["is_aggregate"], d, config)
+		if err != nil {
+			return nil, err
+		} else if val := reflect.ValueOf(transformedIsAggregate); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+			transformed["isAggregate"] = transformedIsAggregate
 		}
 
 		req = append(req, transformed)
@@ -1345,6 +1573,10 @@ func expandBigQueryRoutineArgumentsTableTypeColumnsType(v interface{}, d tpgreso
 	return j, nil
 }
 
+func expandBigQueryRoutineArgumentsIsAggregate(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
 func expandBigQueryRoutineReturnType(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 	b := []byte(v.(string))
 	if len(b) == 0 {
@@ -1390,6 +1622,10 @@ func expandBigQueryRoutineDataGovernanceType(v interface{}, d tpgresource.Terraf
 }
 
 func expandBigQueryRoutineSecurityMode(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutineStrictMode(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 	return v, nil
 }
 
@@ -1591,6 +1827,150 @@ func expandBigQueryRoutineRemoteFunctionOptionsMaxBatchingRows(v interface{}, d 
 	return v, nil
 }
 
+func expandBigQueryRoutinePythonOptions(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedEntryPoint, err := expandBigQueryRoutinePythonOptionsEntryPoint(original["entry_point"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedEntryPoint); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["entryPoint"] = transformedEntryPoint
+	}
+
+	transformedPackages, err := expandBigQueryRoutinePythonOptionsPackages(original["packages"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedPackages); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["packages"] = transformedPackages
+	}
+
+	return transformed, nil
+}
+
+func expandBigQueryRoutinePythonOptionsEntryPoint(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutinePythonOptionsPackages(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutineExternalRuntimeOptions(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedContainerMemory, err := expandBigQueryRoutineExternalRuntimeOptionsContainerMemory(original["container_memory"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedContainerMemory); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["containerMemory"] = transformedContainerMemory
+	}
+
+	transformedContainerCpu, err := expandBigQueryRoutineExternalRuntimeOptionsContainerCpu(original["container_cpu"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedContainerCpu); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["containerCpu"] = transformedContainerCpu
+	}
+
+	transformedRuntimeConnection, err := expandBigQueryRoutineExternalRuntimeOptionsRuntimeConnection(original["runtime_connection"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedRuntimeConnection); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["runtimeConnection"] = transformedRuntimeConnection
+	}
+
+	transformedMaxBatchingRows, err := expandBigQueryRoutineExternalRuntimeOptionsMaxBatchingRows(original["max_batching_rows"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedMaxBatchingRows); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["maxBatchingRows"] = transformedMaxBatchingRows
+	}
+
+	transformedRuntimeVersion, err := expandBigQueryRoutineExternalRuntimeOptionsRuntimeVersion(original["runtime_version"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedRuntimeVersion); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["runtimeVersion"] = transformedRuntimeVersion
+	}
+
+	transformedContainerRequestConcurrency, err := expandBigQueryRoutineExternalRuntimeOptionsContainerRequestConcurrency(original["container_request_concurrency"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedContainerRequestConcurrency); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["containerRequestConcurrency"] = transformedContainerRequestConcurrency
+	}
+
+	return transformed, nil
+}
+
+func expandBigQueryRoutineExternalRuntimeOptionsContainerMemory(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutineExternalRuntimeOptionsContainerCpu(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutineExternalRuntimeOptionsRuntimeConnection(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutineExternalRuntimeOptionsMaxBatchingRows(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutineExternalRuntimeOptionsRuntimeVersion(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandBigQueryRoutineExternalRuntimeOptionsContainerRequestConcurrency(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func resourceBigQueryRoutineEncoder(d *schema.ResourceData, meta interface{}, obj map[string]interface{}) (map[string]interface{}, error) {
+
+	// Preserve explicit `strict_mode = false` in API payloads without sending
+	// `"strictMode": false` when the attribute is omitted (the API defaults to true).
+	if val, diags := d.GetRawConfigAt(cty.GetAttrPath("strict_mode")); !diags.HasError() && !val.IsNull() && val.IsKnown() && val.Type() == cty.Bool && val.False() {
+		obj["strictMode"] = false
+	}
+
+	// Preserve explicit `is_aggregate = false` on AGGREGATE_FUNCTION arguments
+	// without sending `"isAggregate": false` when omitted or on other routine types
+	// (the API rejects `isAggregate` on non-AGGREGATE_FUNCTION routines).
+	if rawArgs, ok := obj["arguments"].([]interface{}); ok {
+		for i, rawArg := range rawArgs {
+			argMap, ok := rawArg.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			path := cty.GetAttrPath("arguments").IndexInt(i).GetAttr("is_aggregate")
+			if val, diags := d.GetRawConfigAt(path); !diags.HasError() && !val.IsNull() && val.IsKnown() && val.Type() == cty.Bool && val.False() {
+				argMap["isAggregate"] = false
+			}
+		}
+	}
+	return obj, nil
+}
+
 func ResourceBigQueryRoutineFlatten(d *schema.ResourceData, meta interface{}, res map[string]interface{}, config *transport_tpg.Config, project string, userAgent string, billingProject string, url string, headers http.Header) error {
 	var err error
 
@@ -1648,10 +2028,19 @@ func ResourceBigQueryRoutineFlatten(d *schema.ResourceData, meta interface{}, re
 	if err = d.Set("security_mode", flattenBigQueryRoutineSecurityMode(res["securityMode"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Routine: %s", err)
 	}
+	if err = d.Set("strict_mode", flattenBigQueryRoutineStrictMode(res["strictMode"], d, config)); err != nil {
+		return fmt.Errorf("Error reading Routine: %s", err)
+	}
 	if err = d.Set("spark_options", flattenBigQueryRoutineSparkOptions(res["sparkOptions"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Routine: %s", err)
 	}
 	if err = d.Set("remote_function_options", flattenBigQueryRoutineRemoteFunctionOptions(res["remoteFunctionOptions"], d, config)); err != nil {
+		return fmt.Errorf("Error reading Routine: %s", err)
+	}
+	if err = d.Set("python_options", flattenBigQueryRoutinePythonOptions(res["pythonOptions"], d, config)); err != nil {
+		return fmt.Errorf("Error reading Routine: %s", err)
+	}
+	if err = d.Set("external_runtime_options", flattenBigQueryRoutineExternalRuntimeOptions(res["externalRuntimeOptions"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Routine: %s", err)
 	}
 

@@ -416,6 +416,11 @@ var ServicesListGa = mapOf(
         "displayName" to "Dialogflowcx",
         "path" to "./google/services/dialogflowcx"
     ),
+    "dialogflowv2" to mapOf(
+        "name" to "dialogflowv2",
+        "displayName" to "Dialogflowv2",
+        "path" to "./google/services/dialogflowv2"
+    ),
     "discoveryengine" to mapOf(
         "name" to "discoveryengine",
         "displayName" to "Discoveryengine",
@@ -901,6 +906,11 @@ var ServicesListGa = mapOf(
         "displayName" to "Transcoder",
         "path" to "./google/services/transcoder"
     ),
+    "translate" to mapOf(
+        "name" to "translate",
+        "displayName" to "Translate",
+        "path" to "./google/services/translate"
+    ),
     "vectorsearch" to mapOf(
         "name" to "vectorsearch",
         "displayName" to "VectorSearch",
@@ -910,6 +920,11 @@ var ServicesListGa = mapOf(
         "name" to "vertexai",
         "displayName" to "Vertexai",
         "path" to "./google/services/vertexai"
+    ),
+    "vertexaiaad" to mapOf(
+        "name" to "vertexaiaad",
+        "displayName" to "Vertexaiaad",
+        "path" to "./google/services/vertexaiaad"
     ),
     "vmmigration" to mapOf(
         "name" to "vmmigration",

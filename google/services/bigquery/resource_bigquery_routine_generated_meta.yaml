@@ -10,6 +10,7 @@ fields:
     - api_field: arguments.argumentKind
     - api_field: arguments.dataType
       json: true
+    - api_field: arguments.isAggregate
     - api_field: arguments.mode
     - api_field: arguments.name
     - api_field: arguments.tableType.columns.name
@@ -22,9 +23,17 @@ fields:
     - api_field: definitionBody
     - api_field: description
     - api_field: determinismLevel
+    - api_field: externalRuntimeOptions.containerCpu
+    - api_field: externalRuntimeOptions.containerMemory
+    - api_field: externalRuntimeOptions.containerRequestConcurrency
+    - api_field: externalRuntimeOptions.maxBatchingRows
+    - api_field: externalRuntimeOptions.runtimeConnection
+    - api_field: externalRuntimeOptions.runtimeVersion
     - api_field: importedLibraries
     - api_field: language
     - api_field: lastModifiedTime
+    - api_field: pythonOptions.entryPoint
+    - api_field: pythonOptions.packages
     - api_field: remoteFunctionOptions.connection
     - api_field: remoteFunctionOptions.endpoint
     - api_field: remoteFunctionOptions.maxBatchingRows
@@ -47,5 +56,6 @@ fields:
     - api_field: sparkOptions.properties
     - api_field: sparkOptions.pyFileUris
     - api_field: sparkOptions.runtimeVersion
+    - api_field: strictMode
     - field: deletion_policy
       provider_only: true

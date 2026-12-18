@@ -156,6 +156,13 @@ func ResourceDNSResponsePolicyRule() *schema.Resource {
 				ForceNew:    true,
 				Description: `An identifier for this rule. Must be unique with the ResponsePolicy.`,
 			},
+			"behavior": {
+				Type:     schema.TypeString,
+				Optional: true,
+				Description: `Answer this query with a behavior rather than DNS data. Acceptable values include 'bypassResponsePolicy'.
+See the [Cloud DNS API documentation](https://cloud.google.com/dns/docs/reference/rest/v1/responsePolicyRules#Behavior) for possible values.`,
+				ConflictsWith: []string{"local_data"},
+			},
 			"local_data": {
 				Type:     schema.TypeList,
 				Optional: true,
@@ -200,6 +207,7 @@ resolvers.`,
 						},
 					},
 				},
+				ConflictsWith: []string{"behavior"},
 			},
 			"project": {
 				Type:     schema.TypeString,
@@ -249,6 +257,12 @@ func resourceDNSResponsePolicyRuleCreate(d *schema.ResourceData, meta interface{
 		return err
 	} else if v, ok := d.GetOkExists("local_data"); !tpgresource.IsEmptyValue(reflect.ValueOf(localDataProp)) && (ok || !reflect.DeepEqual(v, localDataProp)) {
 		obj["localData"] = localDataProp
+	}
+	behaviorProp, err := expandDNSResponsePolicyRuleBehavior(d.Get("behavior"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("behavior"); !tpgresource.IsEmptyValue(reflect.ValueOf(behaviorProp)) && (ok || !reflect.DeepEqual(v, behaviorProp)) {
+		obj["behavior"] = behaviorProp
 	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/responsePolicies/{{response_policy}}/rules")
@@ -468,6 +482,12 @@ func resourceDNSResponsePolicyRuleUpdate(d *schema.ResourceData, meta interface{
 	} else if v, ok := d.GetOkExists("local_data"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, localDataProp)) {
 		obj["localData"] = localDataProp
 	}
+	behaviorProp, err := expandDNSResponsePolicyRuleBehavior(d.Get("behavior"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("behavior"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, behaviorProp)) {
+		obj["behavior"] = behaviorProp
+	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/responsePolicies/{{response_policy}}/rules/{{rule_name}}")
 	if err != nil {
@@ -648,6 +668,10 @@ func flattenDNSResponsePolicyRuleLocalDataLocalDatasRrdatas(v interface{}, d *sc
 	return v
 }
 
+func flattenDNSResponsePolicyRuleBehavior(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
 func expandDNSResponsePolicyRuleRuleName(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 	return v, nil
 }
@@ -740,6 +764,10 @@ func expandDNSResponsePolicyRuleLocalDataLocalDatasRrdatas(v interface{}, d tpgr
 	return v, nil
 }
 
+func expandDNSResponsePolicyRuleBehavior(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
 func ResourceDNSResponsePolicyRuleFlatten(d *schema.ResourceData, meta interface{}, res map[string]interface{}, config *transport_tpg.Config, project string, userAgent string, billingProject string, url string, headers http.Header) error {
 	var err error
 
@@ -750,6 +778,9 @@ func ResourceDNSResponsePolicyRuleFlatten(d *schema.ResourceData, meta interface
 		return fmt.Errorf("Error reading ResponsePolicyRule: %s", err)
 	}
 	if err = d.Set("local_data", flattenDNSResponsePolicyRuleLocalData(res["localData"], d, config)); err != nil {
+		return fmt.Errorf("Error reading ResponsePolicyRule: %s", err)
+	}
+	if err = d.Set("behavior", flattenDNSResponsePolicyRuleBehavior(res["behavior"], d, config)); err != nil {
 		return fmt.Errorf("Error reading ResponsePolicyRule: %s", err)
 	}
 

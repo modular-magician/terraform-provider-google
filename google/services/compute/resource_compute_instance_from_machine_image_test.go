@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-provider-google/google/acctest"
 	"github.com/hashicorp/terraform-provider-google/google/envvar"
@@ -40,19 +41,60 @@ func TestAccComputeInstanceFromMachineImage_basic(t *testing.T) {
 	generatedInstanceName := fmt.Sprintf("tf-test-generated-%s", acctest.RandString(t, 10))
 	resourceName := "google_compute_instance_from_machine_image.foobar"
 
+	contextFalse := map[string]interface{}{
+		"instance_name":           instanceName,
+		"generated_instance_name": generatedInstanceName,
+		"can_ip_forward":          false,
+		"automatic_restart":       false,
+	}
+	contextTrue := map[string]interface{}{
+		"instance_name":           instanceName,
+		"generated_instance_name": generatedInstanceName,
+		"can_ip_forward":          true,
+		"automatic_restart":       true,
+	}
+
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
 		CheckDestroy:             testAccCheckComputeInstanceFromMachineImageDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccComputeInstanceFromMachineImage_basic(instanceName, generatedInstanceName),
+				Config: testAccComputeInstanceFromMachineImage_basic(contextFalse),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckComputeInstanceExists(t, resourceName, &instance),
 
 					// Check that fields were set based on the template
 					resource.TestCheckResourceAttr(resourceName, "machine_type", "n1-standard-1"),
 					resource.TestCheckResourceAttr(resourceName, "attached_disk.#", "0"),
+					resource.TestCheckResourceAttr(resourceName, "can_ip_forward", "false"),
+					resource.TestCheckResourceAttr(resourceName, "scheduling.0.automatic_restart", "false"),
+					resource.TestCheckResourceAttr(resourceName, "scheduling.0.preemptible", "false"),
+				),
+			},
+			{
+				Config: testAccComputeInstanceFromMachineImage_basic(contextTrue),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeInstanceExists(t, resourceName, &instance),
+					resource.TestCheckResourceAttr(resourceName, "can_ip_forward", "true"),
+					resource.TestCheckResourceAttr(resourceName, "scheduling.0.automatic_restart", "true"),
+				),
+			},
+			{
+				Config: testAccComputeInstanceFromMachineImage_basic(contextFalse),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeInstanceExists(t, resourceName, &instance),
+					resource.TestCheckResourceAttr(resourceName, "can_ip_forward", "false"),
 					resource.TestCheckResourceAttr(resourceName, "scheduling.0.automatic_restart", "false"),
 				),
 			},
@@ -69,13 +111,24 @@ func TestAccComputeInstanceFromMachineImage_maxRunDuration(t *testing.T) {
 	resourceName := "google_compute_instance_from_machine_image.foobar"
 	var expectedMaxRunDuration = map[string]interface{}{"nanos": float64(123), "seconds": "60"}
 
+	contextTrue := map[string]interface{}{
+		"instance_name":           instanceName,
+		"generated_instance_name": generatedInstanceName,
+		"discard_local_ssd":       true,
+	}
+	contextFalse := map[string]interface{}{
+		"instance_name":           instanceName,
+		"generated_instance_name": generatedInstanceName,
+		"discard_local_ssd":       false,
+	}
+
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
 		CheckDestroy:             testAccCheckComputeInstanceFromMachineImageDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccComputeInstanceFromMachineImage_maxRunDuration(instanceName, generatedInstanceName),
+				Config: testAccComputeInstanceFromMachineImage_maxRunDuration(contextTrue),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckComputeInstanceExists(t, resourceName, &instance),
 
@@ -83,6 +136,15 @@ func TestAccComputeInstanceFromMachineImage_maxRunDuration(t *testing.T) {
 					resource.TestCheckResourceAttr(resourceName, "machine_type", "n1-standard-1"),
 					resource.TestCheckResourceAttr(resourceName, "attached_disk.#", "0"),
 					resource.TestCheckResourceAttr(resourceName, "scheduling.0.automatic_restart", "false"),
+					resource.TestCheckResourceAttr(resourceName, "scheduling.0.on_instance_stop_action.0.discard_local_ssd", "true"),
+					testAccCheckComputeInstanceMaxRunDuration(&instance, expectedMaxRunDuration),
+				),
+			},
+			{
+				Config: testAccComputeInstanceFromMachineImage_maxRunDuration(contextFalse),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeInstanceExists(t, resourceName, &instance),
+					resource.TestCheckResourceAttr(resourceName, "scheduling.0.on_instance_stop_action.0.discard_local_ssd", "false"),
 					testAccCheckComputeInstanceMaxRunDuration(&instance, expectedMaxRunDuration),
 				),
 			},
@@ -359,7 +421,16 @@ func TestAccComputeInstanceFromMachineImage_workloadIdentity(t *testing.T) {
 		"generated_instance_name":      generatedInstanceName,
 		"random_suffix":                randomSuffix,
 		"identity_id":                  "tf-test-id-1-" + randomSuffix,
+		"foobar_identity":              fmt.Sprintf("ns/tf-test-ns-%s/sa/tf-test-id-1-%s", randomSuffix, randomSuffix),
 		"identity_certificate_enabled": true,
+	}
+	contextDisabled := map[string]interface{}{
+		"instance_name":                instanceName,
+		"generated_instance_name":      generatedInstanceName,
+		"random_suffix":                randomSuffix,
+		"identity_id":                  "tf-test-id-1-" + randomSuffix,
+		"foobar_identity":              nil,
+		"identity_certificate_enabled": false,
 	}
 
 	acctest.VcrTest(t, resource.TestCase{
@@ -373,6 +444,62 @@ func TestAccComputeInstanceFromMachineImage_workloadIdentity(t *testing.T) {
 					testAccCheckComputeInstanceExists(t, resourceName, &instance),
 					resource.TestCheckResourceAttr(resourceName, "workload_identity_config.0.identity", fmt.Sprintf("ns/tf-test-ns-%s/sa/tf-test-id-1-%s", randomSuffix, randomSuffix)),
 					resource.TestCheckResourceAttr(resourceName, "workload_identity_config.0.identity_certificate_enabled", "true"),
+				),
+			},
+			{
+				Config: testAccComputeInstanceFromMachineImage_workloadIdentity(contextDisabled),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeInstanceExists(t, resourceName, &instance),
+					resource.TestCheckResourceAttr(resourceName, "workload_identity_config.0.identity_certificate_enabled", "false"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccComputeInstanceFromMachineImage_accessConfigName(t *testing.T) {
+	t.Parallel()
+
+	var instance map[string]interface{}
+	suffix := acctest.RandString(t, 10)
+	resourceName := "google_compute_instance_from_machine_image.foobar"
+	context := map[string]interface{}{
+		"suffix":                  suffix,
+		"instance_name":           fmt.Sprintf("tf-test-%s", suffix),
+		"generated_instance_name": fmt.Sprintf("tf-test-generated-%s", suffix),
+		"address_name":            fmt.Sprintf("tf-test-addr-%s", suffix),
+		"access_config_name":      "Custom NAT",
+	}
+	updateContext := map[string]interface{}{
+		"suffix":                  suffix,
+		"instance_name":           fmt.Sprintf("tf-test-%s", suffix),
+		"generated_instance_name": fmt.Sprintf("tf-test-generated-%s", suffix),
+		"address_name":            fmt.Sprintf("tf-test-addr-%s", suffix),
+		"access_config_name":      "Updated NAT",
+	}
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeInstanceFromMachineImageDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccComputeInstanceFromMachineImage_accessConfigName(context),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeInstanceExists(t, resourceName, &instance),
+					resource.TestCheckResourceAttr(resourceName, "network_interface.0.access_config.0.name", "Custom NAT"),
+				),
+			},
+			{
+				Config: testAccComputeInstanceFromMachineImage_accessConfigName(updateContext),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeInstanceExists(t, resourceName, &instance),
+					resource.TestCheckResourceAttr(resourceName, "network_interface.0.access_config.0.name", "Updated NAT"),
 				),
 			},
 		},
@@ -391,6 +518,13 @@ func TestAccComputeInstanceFromMachineImage_networkAttachment(t *testing.T) {
 		"suffix":                  suffix,
 		"network_attachment_name": fmt.Sprintf("tf-test-network-attachment-%s", suffix),
 		"region":                  envRegion,
+		"enable_vpc_scoped_dns":   true,
+	}
+	contextDisabled := map[string]interface{}{
+		"suffix":                  suffix,
+		"network_attachment_name": fmt.Sprintf("tf-test-network-attachment-%s", suffix),
+		"region":                  envRegion,
+		"enable_vpc_scoped_dns":   false,
 	}
 
 	acctest.VcrTest(t, resource.TestCase{
@@ -403,6 +537,13 @@ func TestAccComputeInstanceFromMachineImage_networkAttachment(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckComputeInstanceExists(t, resourceName, &instance),
 					resource.TestCheckResourceAttr(resourceName, "network_interface.1.enable_vpc_scoped_dns", "true"),
+				),
+			},
+			{
+				Config: testAccComputeInstanceFromMachineImage_networkAttachment(contextDisabled),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeInstanceExists(t, resourceName, &instance),
+					resource.TestCheckResourceAttr(resourceName, "network_interface.1.enable_vpc_scoped_dns", "false"),
 				),
 			},
 		},
@@ -467,8 +608,8 @@ func testAccCheckComputeInstanceFromMachineImageDestroyProducer(t *testing.T) fu
 	}
 }
 
-func testAccComputeInstanceFromMachineImage_basic(instance, newInstance string) string {
-	return fmt.Sprintf(`
+func testAccComputeInstanceFromMachineImage_basic(context map[string]interface{}) string {
+	return acctest.Nprintf(`
 resource "google_compute_instance" "vm" {
   boot_disk {
     initialize_params {
@@ -476,7 +617,7 @@ resource "google_compute_instance" "vm" {
     }
   }
 
-  name         = "%s"
+  name         = "%{instance_name}"
   machine_type = "n1-standard-1"
 
   network_interface {
@@ -495,26 +636,27 @@ resource "google_compute_instance" "vm" {
 }
 
 resource "google_compute_machine_image" "foobar" {
-  name            = "%s"
+  name            = "%{instance_name}"
   source_instance = google_compute_instance.vm.self_link
 }
 
 resource "google_compute_instance_from_machine_image" "foobar" {
-  name = "%s"
+  name = "%{generated_instance_name}"
   zone = "us-central1-a"
 
   source_machine_image = google_compute_machine_image.foobar.self_link
 
   // Overrides
-  can_ip_forward = false
+  can_ip_forward = %{can_ip_forward}
   labels = {
     my_key = "my_value"
   }
   scheduling {
-    automatic_restart = false
+    automatic_restart = %{automatic_restart}
+    preemptible       = false
   }
 }
-`, instance, instance, newInstance)
+`, context)
 }
 
 func testAccComputeInstanceFromMachineImage_ConfidentialInstanceConfigEnable(instance string, newInstance string) string {
@@ -787,8 +929,8 @@ resource "google_compute_instance_from_machine_image" "foobar5" {
 `, instance, confidentialInstanceType, instance, newInstance, confidentialInstanceType)
 }
 
-func testAccComputeInstanceFromMachineImage_maxRunDuration(instance, newInstance string) string {
-	return fmt.Sprintf(`
+func testAccComputeInstanceFromMachineImage_maxRunDuration(context map[string]interface{}) string {
+	return acctest.Nprintf(`
 resource "google_compute_instance" "vm" {
   boot_disk {
     initialize_params {
@@ -796,7 +938,7 @@ resource "google_compute_instance" "vm" {
     }
   }
 
-  name         = "%s"
+  name         = "%{instance_name}"
   machine_type = "n1-standard-1"
 
   network_interface {
@@ -814,12 +956,12 @@ resource "google_compute_instance" "vm" {
 }
 
 resource "google_compute_machine_image" "foobar" {
-  name            = "%s"
+  name            = "%{instance_name}"
   source_instance = google_compute_instance.vm.self_link
 }
 
 resource "google_compute_instance_from_machine_image" "foobar" {
-  name = "%s"
+  name = "%{generated_instance_name}"
   zone = "us-central1-a"
 
   source_machine_image = google_compute_machine_image.foobar.self_link
@@ -836,11 +978,11 @@ resource "google_compute_instance_from_machine_image" "foobar" {
 	seconds = 60
     }
 	on_instance_stop_action {
-		discard_local_ssd = true
+		discard_local_ssd = %{discard_local_ssd}
 	}
   }
 }
-`, instance, instance, newInstance)
+`, context)
 }
 
 func testAccComputeInstanceFromMachineImage_preemptionNoticeDuration(instance, newInstance string) string {
@@ -1423,7 +1565,7 @@ resource "google_compute_instance" "vm" {
 
   workload_identity_config {
     identity = "ns/tf-test-ns-%{random_suffix}/sa/%{identity_id}"
-    identity_certificate_enabled = %{identity_certificate_enabled}
+    identity_certificate_enabled = true
   }
 }
 
@@ -1438,8 +1580,57 @@ resource "google_compute_instance_from_machine_image" "foobar" {
   source_machine_image = google_compute_machine_image.foobar.self_link
 
   workload_identity_config {
-    identity = "ns/tf-test-ns-%{random_suffix}/sa/%{identity_id}"
+    identity                     = "%{foobar_identity}"
     identity_certificate_enabled = %{identity_certificate_enabled}
+  }
+}
+`, context)
+}
+
+func testAccComputeInstanceFromMachineImage_accessConfigName(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+data "google_compute_image" "my_image" {
+  family  = "debian-13"
+  project = "debian-cloud"
+}
+
+resource "google_compute_address" "foo" {
+  name   = "%{address_name}"
+  region = "us-central1"
+}
+
+resource "google_compute_instance" "vm" {
+  name         = "%{instance_name}-source"
+  machine_type = "e2-micro"
+  zone         = "us-central1-a"
+
+  boot_disk {
+    initialize_params {
+      image = data.google_compute_image.my_image.self_link
+    }
+  }
+
+  network_interface {
+    network = "default"
+  }
+}
+
+resource "google_compute_machine_image" "foobar" {
+  name            = "tf-test-image-%{suffix}"
+  source_instance = google_compute_instance.vm.self_link
+}
+
+resource "google_compute_instance_from_machine_image" "foobar" {
+  name                 = "%{generated_instance_name}"
+  zone                 = "us-central1-a"
+  source_machine_image = google_compute_machine_image.foobar.self_link
+
+  network_interface {
+    network = "default"
+    access_config {
+      name   = "%{access_config_name}"
+      nat_ip = google_compute_address.foo.address
+    }
   }
 }
 `, context)
@@ -1507,7 +1698,7 @@ resource "google_compute_instance_from_machine_image" "foobar" {
 
   network_interface {
     network_attachment    = google_compute_network_attachment.test_network_attachment.self_link
-    enable_vpc_scoped_dns = true
+    enable_vpc_scoped_dns = %{enable_vpc_scoped_dns}
   }
 }
 `, context)

@@ -169,12 +169,7 @@ func resourceServiceDirectoryServiceCreate(d *schema.ResourceData, meta interfac
 	if err != nil {
 		return err
 	} else if v, ok := d.GetOkExists("metadata"); !tpgresource.IsEmptyValue(reflect.ValueOf(metadataProp)) && (ok || !reflect.DeepEqual(v, metadataProp)) {
-		obj["metadata"] = metadataProp
-	}
-
-	obj, err = resourceServiceDirectoryServiceEncoder(d, meta, obj)
-	if err != nil {
-		return err
+		obj["annotations"] = metadataProp
 	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"{{namespace}}/services?serviceId={{service_id}}")
@@ -257,18 +252,6 @@ func resourceServiceDirectoryServiceRead(d *schema.ResourceData, meta interface{
 
 	log.Printf("[DEBUG] Finished reading ServiceDirectoryService %q: %#v", d.Id(), res)
 
-	res, err = resourceServiceDirectoryServiceDecoder(d, meta, res)
-	if err != nil {
-		return err
-	}
-
-	if res == nil {
-		// Decoding the object has resulted in it being gone. It may be marked deleted
-		log.Printf("[DEBUG] Removing ServiceDirectoryService because it no longer exists.")
-		d.SetId("")
-		return nil
-	}
-
 	// Explicitly set virtual fields to default values if unset
 	if _, ok := d.GetOkExists("deletion_policy"); !ok {
 		//prioritize config's value if present
@@ -318,12 +301,7 @@ func resourceServiceDirectoryServiceUpdate(d *schema.ResourceData, meta interfac
 	if err != nil {
 		return err
 	} else if v, ok := d.GetOkExists("metadata"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, metadataProp)) {
-		obj["metadata"] = metadataProp
-	}
-
-	obj, err = resourceServiceDirectoryServiceEncoder(d, meta, obj)
-	if err != nil {
-		return err
+		obj["annotations"] = metadataProp
 	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"{{name}}")
@@ -333,13 +311,11 @@ func resourceServiceDirectoryServiceUpdate(d *schema.ResourceData, meta interfac
 
 	log.Printf("[DEBUG] Updating Service %q: %#v", d.Id(), obj)
 	headers := make(http.Header)
-
 	updateMask := []string{}
 
 	if d.HasChange("metadata") {
 		updateMask = append(updateMask, "annotations")
 	}
-
 	// updateMask is a URL parameter but not present in the schema, so ReplaceVars
 	// won't set it
 	url, err = transport_tpg.AddQueryParams(url, map[string]string{"updateMask": strings.Join(updateMask, ",")})
@@ -352,21 +328,25 @@ func resourceServiceDirectoryServiceUpdate(d *schema.ResourceData, meta interfac
 		billingProject = bp
 	}
 
-	res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "PATCH",
-		Project:   billingProject,
-		RawURL:    url,
-		UserAgent: userAgent,
-		Body:      obj,
-		Timeout:   d.Timeout(schema.TimeoutUpdate),
-		Headers:   headers,
-	})
+	// if updateMask is empty we are not updating anything so skip the post
+	if len(updateMask) > 0 {
+		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
+			Config:    config,
+			Method:    "PATCH",
+			Project:   billingProject,
+			RawURL:    url,
+			UserAgent: userAgent,
+			Body:      obj,
+			Timeout:   d.Timeout(schema.TimeoutUpdate),
+			Headers:   headers,
+		})
 
-	if err != nil {
-		return fmt.Errorf("Error updating Service %q: %s", d.Id(), err)
-	} else {
-		log.Printf("[DEBUG] Finished updating Service %q: %#v", d.Id(), res)
+		if err != nil {
+			return fmt.Errorf("Error updating Service %q: %s", d.Id(), err)
+		} else {
+			log.Printf("[DEBUG] Finished updating Service %q: %#v", d.Id(), res)
+		}
+
 	}
 
 	return resourceServiceDirectoryServiceRead(d, meta)
@@ -499,34 +479,8 @@ func expandServiceDirectoryServiceMetadata(v interface{}, d tpgresource.Terrafor
 	return m, nil
 }
 
-func resourceServiceDirectoryServiceEncoder(d *schema.ResourceData, meta interface{}, obj map[string]interface{}) (map[string]interface{}, error) {
-
-	if obj["metadata"] == nil {
-		return obj, nil
-	}
-
-	obj["annotations"] = obj["metadata"].(map[string]string)
-	delete(obj, "metadata")
-
-	return obj, nil
-}
-
-func resourceServiceDirectoryServiceDecoder(d *schema.ResourceData, meta interface{}, res map[string]interface{}) (map[string]interface{}, error) {
-	if _, ok := res["annotations"]; ok {
-		res["metadata"] = res["annotations"].(map[string]interface{})
-		delete(res, "annotations")
-	}
-	return res, nil
-}
 func resourceServiceDirectoryServicePostCreateSetComputedFields(d *schema.ResourceData, meta interface{}, res map[string]interface{}) error {
 	config := meta.(*transport_tpg.Config)
-	res, err := resourceServiceDirectoryServiceDecoder(d, meta, res)
-	if err != nil {
-		return fmt.Errorf("decoding response: %w", err)
-	}
-	if res == nil {
-		return fmt.Errorf("decoding response, could not find object")
-	}
 	if err := d.Set("name", flattenServiceDirectoryServiceName(res["name"], d, config)); err != nil {
 		return fmt.Errorf(`Error setting computed identity field "name": %s`, err)
 	}
@@ -539,7 +493,7 @@ func ResourceServiceDirectoryServiceFlatten(d *schema.ResourceData, meta interfa
 	if err = d.Set("name", flattenServiceDirectoryServiceName(res["name"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Service: %s", err)
 	}
-	if err = d.Set("metadata", flattenServiceDirectoryServiceMetadata(res["metadata"], d, config)); err != nil {
+	if err = d.Set("metadata", flattenServiceDirectoryServiceMetadata(res["annotations"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Service: %s", err)
 	}
 

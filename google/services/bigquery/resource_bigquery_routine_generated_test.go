@@ -353,6 +353,104 @@ resource "google_bigquery_routine" "sproc" {
 `, context)
 }
 
+func TestAccBigQueryRoutine_bigqueryRoutineAggregateFunctionExample(t *testing.T) {
+	t.Parallel()
+
+	randomSuffix := acctest.RandString(t, 10)
+
+	context := map[string]interface{}{
+		"dataset_id":      "tf_test_dataset_id" + randomSuffix,
+		"definition_body": "SUM(x) + y",
+		"is_aggregate":    false,
+		"routine_id":      "tf_test_routine_id" + randomSuffix,
+		"random_suffix":   randomSuffix,
+	}
+
+	context_1 := map[string]interface{}{
+		"dataset_id":      "tf_test_dataset_id" + randomSuffix,
+		"definition_body": "SUM(x) + SUM(y)",
+		"is_aggregate":    true,
+		"routine_id":      "tf_test_routine_id" + randomSuffix,
+		"random_suffix":   randomSuffix,
+	}
+
+	context_2 := map[string]interface{}{
+		"dataset_id":      "tf_test_dataset_id" + randomSuffix,
+		"definition_body": "SUM(x) + SUM(y)",
+		"is_aggregate":    nil,
+		"routine_id":      "tf_test_routine_id" + randomSuffix,
+		"random_suffix":   randomSuffix,
+	}
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckBigQueryRoutineDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccBigQueryRoutine_bigqueryRoutineAggregateFunctionExample(context),
+			},
+			{
+				ResourceName:      "google_bigquery_routine.aggregate_function",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccBigQueryRoutine_bigqueryRoutineAggregateFunctionExample(context_1),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_bigquery_routine.aggregate_function", plancheck.ResourceActionUpdate),
+					},
+				},
+			},
+			{
+				ResourceName:      "google_bigquery_routine.aggregate_function",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccBigQueryRoutine_bigqueryRoutineAggregateFunctionExample(context_2),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_bigquery_routine.aggregate_function", plancheck.ResourceActionUpdate),
+					},
+				},
+			},
+			{
+				ResourceName:      "google_bigquery_routine.aggregate_function",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func testAccBigQueryRoutine_bigqueryRoutineAggregateFunctionExample(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_bigquery_dataset" "test" {
+  dataset_id = "%{dataset_id}"
+}
+
+resource "google_bigquery_routine" "aggregate_function" {
+  dataset_id      = google_bigquery_dataset.test.dataset_id
+  routine_id      = "%{routine_id}"
+  routine_type    = "AGGREGATE_FUNCTION"
+  language        = "SQL"
+  definition_body = "%{definition_body}"
+  arguments {
+    name      = "x"
+    data_type = "{\"typeKind\" :  \"INT64\"}"
+  }
+  arguments {
+    name         = "y"
+    data_type    = "{\"typeKind\" :  \"INT64\"}"
+    is_aggregate = %{is_aggregate}
+  }
+  return_type = "{\"typeKind\" :  \"INT64\"}"
+}
+`, context)
+}
+
 func TestAccBigQueryRoutine_bigqueryRoutinePysparkExample(t *testing.T) {
 	t.Parallel()
 
@@ -595,6 +693,72 @@ resource "google_bigquery_routine" "custom_masking_routine" {
 	return_type = "{\"typeKind\" :  \"STRING\"}"
   }
   
+`, context)
+}
+
+func TestAccBigQueryRoutine_bigqueryRoutinePythonFunctionExample(t *testing.T) {
+	t.Parallel()
+
+	randomSuffix := acctest.RandString(t, 10)
+
+	context := map[string]interface{}{
+		"dataset_id":    "tf_test_dataset_id" + randomSuffix,
+		"routine_id":    "tf_test_routine_id" + randomSuffix,
+		"random_suffix": randomSuffix,
+	}
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckBigQueryRoutineDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccBigQueryRoutine_bigqueryRoutinePythonFunctionExample(context),
+			},
+			{
+				ResourceName:      "google_bigquery_routine.python_function",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func testAccBigQueryRoutine_bigqueryRoutinePythonFunctionExample(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_bigquery_dataset" "test" {
+  dataset_id = "%{dataset_id}"
+}
+
+resource "google_bigquery_routine" "python_function" {
+  dataset_id = google_bigquery_dataset.test.dataset_id
+  routine_id = "%{routine_id}"
+  routine_type = "SCALAR_FUNCTION"
+  language = "PYTHON"
+  arguments {
+    name = "x"
+    data_type = "{\"typeKind\" :  \"FLOAT64\"}"
+  }
+  arguments {
+    name = "y"
+    data_type = "{\"typeKind\" :  \"FLOAT64\"}"
+  }
+  definition_body = <<-EOS
+    def multiply(x, y):
+      return x * y
+  EOS
+  return_type = "{\"typeKind\" :  \"FLOAT64\"}"
+  python_options {
+    entry_point = "multiply"
+  }
+  external_runtime_options {
+    container_memory = "512Mi"
+    container_cpu = 0.5
+    runtime_version = "python-3.11"
+    container_request_concurrency = "1"
+  }
+
+}
 `, context)
 }
 

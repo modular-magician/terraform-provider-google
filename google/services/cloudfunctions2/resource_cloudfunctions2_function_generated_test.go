@@ -68,7 +68,6 @@ func TestAccCloudfunctions2function_cloudfunctions2BasicExample(t *testing.T) {
 		"project":       envvar.GetTestProjectFromEnv(),
 		"bucket_name":   "tf-test-gcf-source" + randomSuffix,
 		"function":      "tf-test-function-v2" + randomSuffix,
-		"zip_path":      "./test-fixtures/function-source.zip",
 		"random_suffix": randomSuffix,
 	}
 
@@ -111,7 +110,7 @@ resource "google_storage_bucket" "bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "../../test-fixtures/function-source.zip"  # Add path to the zipped function source code
 }
  
 resource "google_cloudfunctions2_function" "function" {
@@ -150,7 +149,6 @@ func TestAccCloudfunctions2function_cloudfunctions2FullExample(t *testing.T) {
 		"function":        "tf-test-gcf-function" + randomSuffix,
 		"service_account": "tf-test-gcf-sa" + randomSuffix,
 		"topic":           "tf-test-functions2-topic" + randomSuffix,
-		"zip_path":        "./test-fixtures/function-source-pubsub.zip",
 		"random_suffix":   randomSuffix,
 	}
 
@@ -202,7 +200,7 @@ resource "google_storage_bucket" "bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "test-fixtures/function-source-pubsub.zip"  # Add path to the zipped function source code
 }
  
 resource "google_cloudfunctions2_function" "function" {
@@ -267,7 +265,6 @@ func TestAccCloudfunctions2function_cloudfunctions2BasicGcsExample(t *testing.T)
 		"bucket_name_trigger": "tf-test-gcf-trigger-bucket" + randomSuffix,
 		"function_name":       "tf-test-gcf-function" + randomSuffix,
 		"service_account":     "tf-test-gcf-sa" + randomSuffix,
-		"zip_path":            "./test-fixtures/function-source-eventarc-gcs.zip",
 		"random_suffix":       randomSuffix,
 	}
 
@@ -306,7 +303,7 @@ resource "google_storage_bucket" "source-bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.source-bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "test-fixtures/function-source-eventarc-gcs.zip"  # Add path to the zipped function source code
 }
 
 resource "google_storage_bucket" "trigger-bucket" {
@@ -419,7 +416,6 @@ func TestAccCloudfunctions2function_cloudfunctions2BasicAuditlogsExample(t *test
 		"bucket_name_source":    "tf-test-gcf-source-bucket" + randomSuffix,
 		"function_name":         "tf-test-gcf-function" + randomSuffix,
 		"service_account":       "tf-test-gcf-sa" + randomSuffix,
-		"zip_path":              "./test-fixtures/function-source-eventarc-gcs.zip",
 		"random_suffix":         randomSuffix,
 	}
 
@@ -463,7 +459,7 @@ resource "google_storage_bucket" "source-bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.source-bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "test-fixtures/function-source-eventarc-gcs.zip"  # Add path to the zipped function source code
 }
 
 resource "google_service_account" "account" {
@@ -570,7 +566,6 @@ func TestAccCloudfunctions2function_cloudfunctions2BasicBuilderExample(t *testin
 		"bucket_name":     "tf-test-gcf-source" + randomSuffix,
 		"function":        "tf-test-function-v2" + randomSuffix,
 		"service_account": "tf-test-gcf-sa" + randomSuffix,
-		"zip_path":        "./test-fixtures/function-source.zip",
 		"random_suffix":   randomSuffix,
 	}
 
@@ -640,7 +635,7 @@ resource "google_storage_bucket" "bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "../../test-fixtures/function-source.zip"  # Add path to the zipped function source code
 }
 
 # builder permissions need to stablize before it can pull the source zip
@@ -698,7 +693,6 @@ func TestAccCloudfunctions2function_cloudfunctions2SecretEnvExample(t *testing.T
 		"bucket_name":   "tf-test-gcf-source" + randomSuffix,
 		"function":      "tf-test-function-secret" + randomSuffix,
 		"secret":        "secret" + randomSuffix,
-		"zip_path":      "./test-fixtures/function-source.zip",
 		"random_suffix": randomSuffix,
 	}
 
@@ -741,7 +735,7 @@ resource "google_storage_bucket" "bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "../../test-fixtures/function-source.zip"  # Add path to the zipped function source code
 }
  
 resource "google_cloudfunctions2_function" "function" {
@@ -812,7 +806,6 @@ func TestAccCloudfunctions2function_cloudfunctions2SecretVolumeExample(t *testin
 		"bucket_name":   "tf-test-gcf-source" + randomSuffix,
 		"function":      "tf-test-function-secret" + randomSuffix,
 		"secret":        "secret" + randomSuffix,
-		"zip_path":      "./test-fixtures/function-source.zip",
 		"random_suffix": randomSuffix,
 	}
 
@@ -855,7 +848,7 @@ resource "google_storage_bucket" "bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "../../test-fixtures/function-source.zip"  # Add path to the zipped function source code
 }
  
 resource "google_cloudfunctions2_function" "function" {
@@ -919,7 +912,6 @@ func TestAccCloudfunctions2function_cloudfunctions2PrivateWorkerpoolExample(t *t
 		"bucket_name":   "tf-test-gcf-source" + randomSuffix,
 		"function":      "tf-test-function-workerpool" + randomSuffix,
 		"pool":          "workerpool" + randomSuffix,
-		"zip_path":      "./test-fixtures/function-source.zip",
 		"random_suffix": randomSuffix,
 	}
 
@@ -962,7 +954,7 @@ resource "google_storage_bucket" "bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "../../test-fixtures/function-source.zip"  # Add path to the zipped function source code
 }
 
 resource "google_cloudbuild_worker_pool" "pool" {
@@ -1010,7 +1002,6 @@ func TestAccCloudfunctions2function_cloudfunctions2DirectvpcExample(t *testing.T
 		"project":       envvar.GetTestProjectFromEnv(),
 		"bucket_name":   "tf-test-gcf-source" + randomSuffix,
 		"function":      "tf-test-function-v2" + randomSuffix,
-		"zip_path":      "./test-fixtures/function-source.zip",
 		"random_suffix": randomSuffix,
 	}
 
@@ -1053,7 +1044,7 @@ resource "google_storage_bucket" "bucket" {
 resource "google_storage_bucket_object" "object" {
   name   = "function-source.zip"
   bucket = google_storage_bucket.bucket.name
-  source = "%{zip_path}"  # Add path to the zipped function source code
+  source = "../../test-fixtures/function-source.zip"  # Add path to the zipped function source code
 }
 
 resource "google_cloudfunctions2_function" "function" {

@@ -416,6 +416,11 @@ var ServicesListGa = mapOf(
         "displayName" to "Dialogflowcx",
         "path" to "./google/services/dialogflowcx"
     ),
+    "dialogflowv2" to mapOf(
+        "name" to "dialogflowv2",
+        "displayName" to "Dialogflowv2",
+        "path" to "./google/services/dialogflowv2"
+    ),
     "discoveryengine" to mapOf(
         "name" to "discoveryengine",
         "displayName" to "Discoveryengine",
@@ -455,6 +460,11 @@ var ServicesListGa = mapOf(
         "name" to "eventarc",
         "displayName" to "Eventarc",
         "path" to "./google/services/eventarc"
+    ),
+    "faulttesting" to mapOf(
+        "name" to "faulttesting",
+        "displayName" to "Fault Injection Testing",
+        "path" to "./google/services/faulttesting"
     ),
     "filestore" to mapOf(
         "name" to "filestore",
@@ -846,6 +856,11 @@ var ServicesListGa = mapOf(
         "displayName" to "Spanner",
         "path" to "./google/services/spanner"
     ),
+    "speech" to mapOf(
+        "name" to "speech",
+        "displayName" to "Cloud Speech-to-Text",
+        "path" to "./google/services/speech"
+    ),
     "sql" to mapOf(
         "name" to "sql",
         "displayName" to "Sql",
@@ -901,6 +916,11 @@ var ServicesListGa = mapOf(
         "displayName" to "Transcoder",
         "path" to "./google/services/transcoder"
     ),
+    "translate" to mapOf(
+        "name" to "translate",
+        "displayName" to "Translate",
+        "path" to "./google/services/translate"
+    ),
     "vectorsearch" to mapOf(
         "name" to "vectorsearch",
         "displayName" to "VectorSearch",
@@ -910,6 +930,11 @@ var ServicesListGa = mapOf(
         "name" to "vertexai",
         "displayName" to "Vertexai",
         "path" to "./google/services/vertexai"
+    ),
+    "vertexaiaad" to mapOf(
+        "name" to "vertexaiaad",
+        "displayName" to "Vertexaiaad",
+        "path" to "./google/services/vertexaiaad"
     ),
     "vmmigration" to mapOf(
         "name" to "vmmigration",

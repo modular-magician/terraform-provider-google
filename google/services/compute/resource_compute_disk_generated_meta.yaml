@@ -42,6 +42,7 @@ fields:
     - api_field: labels
     - api_field: lastAttachTimestamp
     - api_field: lastDetachTimestamp
+    - api_field: licenseCodes
     - api_field: licenses
     - api_field: name
     - api_field: params.resourceManagerTags

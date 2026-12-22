@@ -327,6 +327,52 @@ resource "google_compute_disk" "default" {
 `, context)
 }
 
+func TestAccComputeDisk_diskLicenseCodesExample(t *testing.T) {
+	t.Parallel()
+
+	randomSuffix := acctest.RandString(t, 10)
+
+	context := map[string]interface{}{
+		"disk_name":     "tf-test-test-disk-license-codes" + randomSuffix,
+		"random_suffix": randomSuffix,
+	}
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccComputeDisk_diskLicenseCodesExample(context),
+			},
+			{
+				ResourceName:            "google_compute_disk.default",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"architecture", "disk_encryption_key.0.raw_key_wo", "disk_encryption_key.0.raw_key_wo_version", "disk_encryption_key.0.rsa_encrypted_key_wo", "disk_encryption_key.0.rsa_encrypted_key_wo_version", "labels", "params", "snapshot", "source_storage_object", "terraform_labels", "type", "zone"},
+			},
+			{
+				ResourceName:       "google_compute_disk.default",
+				ImportState:        true,
+				ExpectNonEmptyPlan: true,
+				ImportStateKind:    resource.ImportBlockWithResourceIdentity,
+			},
+		},
+	})
+}
+
+func testAccComputeDisk_diskLicenseCodesExample(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_compute_disk" "default" {
+  name  = "%{disk_name}"
+  type  = "pd-ssd"
+  zone  = "us-central1-a"
+
+  license_codes = ["2147286739765738111"]
+}
+`, context)
+}
+
 func testAccCheckComputeDiskDestroyProducer(t *testing.T) func(s *terraform.State) error {
 	return func(s *terraform.State) error {
 		for name, rs := range s.RootModule().Resources {

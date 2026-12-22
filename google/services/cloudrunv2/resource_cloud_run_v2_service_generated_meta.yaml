@@ -68,10 +68,12 @@ fields:
     - api_field: sshEnabled
     - api_field: tags
     - api_field: template.annotations
+    - api_field: template.client
+    - api_field: template.clientVersion
     - api_field: template.containers.args
     - api_field: template.containers.baseImageUri
     - api_field: template.containers.buildInfo.functionTarget
-    - api_field: template.containers.buildInfo.source_location
+    - api_field: template.containers.buildInfo.sourceLocation
     - api_field: template.containers.command
     - api_field: template.containers.dependsOn
     - api_field: template.containers.env.name
@@ -121,6 +123,8 @@ fields:
     - api_field: template.containers.volumeMounts.subPath
     - api_field: template.containers.workingDir
     - api_field: template.encryptionKey
+    - api_field: template.encryptionKeyRevocationAction
+    - api_field: template.encryptionKeyShutdownDuration
     - api_field: template.executionEnvironment
     - api_field: template.gpuZonalRedundancyDisabled
     - api_field: template.healthCheckDisabled

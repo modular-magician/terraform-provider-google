@@ -61,6 +61,10 @@ fields:
     - api_field: humanAgentAssistantConfig.notificationConfig.messageFormat
     - api_field: humanAgentAssistantConfig.notificationConfig.topic
     - api_field: humanAgentHandoffConfig.livePersonConfig.accountNumber
+    - api_field: humanAgentHandoffConfig.salesforceLiveAgentConfig.buttonId
+    - api_field: humanAgentHandoffConfig.salesforceLiveAgentConfig.deploymentId
+    - api_field: humanAgentHandoffConfig.salesforceLiveAgentConfig.endpointDomain
+    - api_field: humanAgentHandoffConfig.salesforceLiveAgentConfig.organizationId
     - api_field: languageCode
     - field: location
       provider_only: true
@@ -73,6 +77,13 @@ fields:
     - api_field: notificationConfig.messageFormat
     - api_field: notificationConfig.topic
     - api_field: securitySettings
+    - api_field: sipConfig.allowVirtualAgentInteraction
+    - api_field: sipConfig.copyInboundCallLegHeaders
+    - api_field: sipConfig.createConversationOnTheFly
+    - api_field: sipConfig.ignoreReinviteMediaDirection
+    - api_field: sipConfig.inactiveStart
+    - api_field: sipConfig.keepConversationRunning
+    - api_field: sipConfig.maxAudioRecordingDuration
     - api_field: sttConfig.alternativeLanguageCodes
     - api_field: sttConfig.audioEncoding
     - api_field: sttConfig.enableWordInfo

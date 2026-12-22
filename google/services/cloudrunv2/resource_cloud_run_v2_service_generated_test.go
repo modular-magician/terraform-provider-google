@@ -35,7 +35,8 @@ import (
 	"github.com/hashicorp/terraform-provider-google/google/services/cloudrunv2"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/compute"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/filestore"
-	_ "github.com/hashicorp/terraform-provider-google/google/services/resourcemanager"
+	"github.com/hashicorp/terraform-provider-google/google/services/kms"
+	"github.com/hashicorp/terraform-provider-google/google/services/resourcemanager"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/secretmanager"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/sql"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/storage"
@@ -123,6 +124,8 @@ func TestAccCloudRunV2Service_cloudrunv2ServiceScalingControlsExample(t *testing
 	randomSuffix := acctest.RandString(t, 10)
 
 	context := map[string]interface{}{
+		"client":                 nil,
+		"client_version":         nil,
 		"cloud_run_service_name": "tf-test-cloudrun-service" + randomSuffix,
 		"concurrency_util":       "0.5",
 		"cpu_util":               "0.75",
@@ -130,6 +133,8 @@ func TestAccCloudRunV2Service_cloudrunv2ServiceScalingControlsExample(t *testing
 	}
 
 	context_1 := map[string]interface{}{
+		"client":                 "example-client",
+		"client_version":         "1.0.0",
 		"cloud_run_service_name": "tf-test-cloudrun-service" + randomSuffix,
 		"concurrency_util":       "0.8",
 		"cpu_util":               "0.6",
@@ -137,6 +142,8 @@ func TestAccCloudRunV2Service_cloudrunv2ServiceScalingControlsExample(t *testing
 	}
 
 	context_2 := map[string]interface{}{
+		"client":                 "example-client-updated",
+		"client_version":         "2.0.0",
 		"cloud_run_service_name": "tf-test-cloudrun-service" + randomSuffix,
 		"concurrency_util":       0,
 		"cpu_util":               "0.6",
@@ -216,6 +223,8 @@ resource "google_cloud_run_v2_service" "default" {
   ingress = "INGRESS_TRAFFIC_ALL"
 
   template {
+    client         = "%{client}"
+    client_version = "%{client_version}"
     scaling {
       min_instance_count      = 1
       max_instance_count      = 5
@@ -1340,6 +1349,124 @@ resource "google_cloud_run_v2_service" "default" {
         medium = "MEMORY"
         size_limit = "256Mi"
       }
+    }
+  }
+}
+`, context)
+}
+
+func TestAccCloudRunV2Service_cloudrunv2ServiceCmekExample(t *testing.T) {
+	t.Parallel()
+	resourcemanager.BootstrapIamMembers(t, []resourcemanager.IamMember{
+		{
+			Member: "serviceAccount:service-{project_number}@serverless-robot-prod.iam.gserviceaccount.com",
+			Role:   "roles/cloudkms.cryptoKeyEncrypterDecrypter",
+		},
+	})
+
+	randomSuffix := acctest.RandString(t, 10)
+
+	context := map[string]interface{}{
+		"cloud_run_service_name": "tf-test-cloudrun-service" + randomSuffix,
+		"kms_key_name":           kms.BootstrapKMSKeyWithPurposeInLocationAndName(t, "ENCRYPT_DECRYPT", "us-central1", "tf-bootstrap-cloudrun-cmek").CryptoKey.Name,
+		"revocation_action":      "SHUTDOWN",
+		"shutdown_duration":      "3600s",
+		"random_suffix":          randomSuffix,
+	}
+
+	context_1 := map[string]interface{}{
+		"cloud_run_service_name": "tf-test-cloudrun-service" + randomSuffix,
+		"kms_key_name":           kms.BootstrapKMSKeyWithPurposeInLocationAndName(t, "ENCRYPT_DECRYPT", "us-central1", "tf-bootstrap-cloudrun-cmek").CryptoKey.Name,
+		"revocation_action":      "SHUTDOWN",
+		"shutdown_duration":      "7200s",
+		"random_suffix":          randomSuffix,
+	}
+
+	context_2 := map[string]interface{}{
+		"cloud_run_service_name": "tf-test-cloudrun-service" + randomSuffix,
+		"kms_key_name":           kms.BootstrapKMSKeyWithPurposeInLocationAndName(t, "ENCRYPT_DECRYPT", "us-central1", "tf-bootstrap-cloudrun-cmek").CryptoKey.Name,
+		"revocation_action":      "PREVENT_NEW",
+		"shutdown_duration":      nil,
+		"random_suffix":          randomSuffix,
+	}
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckCloudRunV2ServiceDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudRunV2Service_cloudrunv2ServiceCmekExample(context),
+			},
+			{
+				ResourceName:            "google_cloud_run_v2_service.default",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"annotations", "deletion_protection", "labels", "location", "name", "tags", "terraform_labels"},
+			},
+			{
+				ResourceName:       "google_cloud_run_v2_service.default",
+				ImportState:        true,
+				ExpectNonEmptyPlan: true,
+				ImportStateKind:    resource.ImportBlockWithResourceIdentity,
+			},
+			{
+				Config: testAccCloudRunV2Service_cloudrunv2ServiceCmekExample(context_1),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_cloud_run_v2_service.default", plancheck.ResourceActionUpdate),
+					},
+				},
+			},
+			{
+				ResourceName:            "google_cloud_run_v2_service.default",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"annotations", "deletion_protection", "labels", "location", "name", "tags", "terraform_labels"},
+			},
+			{
+				ResourceName:       "google_cloud_run_v2_service.default",
+				ImportState:        true,
+				ExpectNonEmptyPlan: true,
+				ImportStateKind:    resource.ImportBlockWithResourceIdentity,
+			},
+			{
+				Config: testAccCloudRunV2Service_cloudrunv2ServiceCmekExample(context_2),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_cloud_run_v2_service.default", plancheck.ResourceActionUpdate),
+					},
+				},
+			},
+			{
+				ResourceName:            "google_cloud_run_v2_service.default",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"annotations", "deletion_protection", "labels", "location", "name", "tags", "terraform_labels"},
+			},
+			{
+				ResourceName:       "google_cloud_run_v2_service.default",
+				ImportState:        true,
+				ExpectNonEmptyPlan: true,
+				ImportStateKind:    resource.ImportBlockWithResourceIdentity,
+			},
+		},
+	})
+}
+
+func testAccCloudRunV2Service_cloudrunv2ServiceCmekExample(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_cloud_run_v2_service" "default" {
+  name                = "%{cloud_run_service_name}"
+  location            = "us-central1"
+  deletion_protection = false
+
+  template {
+    encryption_key                   = "%{kms_key_name}"
+    encryption_key_revocation_action = "%{revocation_action}"
+    encryption_key_shutdown_duration = "%{shutdown_duration}"
+    containers {
+      image = "us-docker.pkg.dev/cloudrun/container/hello"
     }
   }
 }

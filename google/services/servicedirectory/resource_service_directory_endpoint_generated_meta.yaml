@@ -10,7 +10,8 @@ fields:
     - api_field: address
     - field: endpoint_id
       provider_only: true
-    - api_field: metadata
+    - api_field: annotations
+      field: metadata
     - api_field: name
     - api_field: network
     - api_field: port

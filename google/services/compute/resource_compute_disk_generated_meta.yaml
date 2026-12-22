@@ -42,6 +42,7 @@ fields:
     - api_field: labels
     - api_field: lastAttachTimestamp
     - api_field: lastDetachTimestamp
+    - api_field: licenseCodes
     - api_field: licenses
     - api_field: name
     - api_field: params.resourceManagerTags
@@ -63,6 +64,11 @@ fields:
     - api_field: sourceImageId
     - api_field: sourceInstantSnapshot
     - api_field: sourceInstantSnapshotId
+    - api_field: sourceMachineImage
+    - api_field: sourceMachineImageDiskDeviceName
+    - api_field: sourceMachineImageEncryptionKey.kmsKeyName
+    - api_field: sourceMachineImageEncryptionKey.kmsKeyServiceAccount
+    - api_field: sourceMachineImageId
     - api_field: sourceSnapshotEncryptionKey.kmsKeyName
       field: source_snapshot_encryption_key.kms_key_self_link
     - api_field: sourceSnapshotEncryptionKey.kmsKeyServiceAccount

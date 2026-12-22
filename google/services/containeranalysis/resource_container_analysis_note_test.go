@@ -16,4 +16,89 @@
 // ----------------------------------------------------------------------------
 package containeranalysis_test
 
-// Magic Modules doesn't let us remove files - blank out beta-only common-compile files for now.
+import (
+	"fmt"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-provider-google/google/acctest"
+	_ "github.com/hashicorp/terraform-provider-google/google/services/containeranalysis"
+)
+
+func TestAccContainerAnalysisNote_kindSwitch(t *testing.T) {
+	t.Parallel()
+
+	name := acctest.RandString(t, 10)
+	readableName := acctest.RandString(t, 10)
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckContainerAnalysisNoteDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccContainerAnalysisNoteBasic(name, readableName),
+			},
+			{
+				ResourceName:      "google_container_analysis_note.note",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccContainerAnalysisNoteVulnerabilityAssessmentMinimal(name),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_container_analysis_note.note", plancheck.ResourceActionReplace),
+					},
+				},
+			},
+			{
+				ResourceName:      "google_container_analysis_note.note",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccContainerAnalysisNoteBasic(name, readableName),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_container_analysis_note.note", plancheck.ResourceActionReplace),
+					},
+				},
+			},
+			{
+				ResourceName:      "google_container_analysis_note.note",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func testAccContainerAnalysisNoteBasic(name, readableName string) string {
+	return fmt.Sprintf(`
+resource "google_container_analysis_note" "note" {
+  name = "tf-test-%s"
+  attestation_authority {
+    hint {
+      human_readable_name = "My Attestor %s"
+    }
+  }
+}
+`, name, readableName)
+}
+
+func testAccContainerAnalysisNoteVulnerabilityAssessmentMinimal(name string) string {
+	return fmt.Sprintf(`
+resource "google_container_analysis_note" "note" {
+  name = "tf-test-%s"
+  vulnerability_assessment {
+    product {
+      generic_uri = "https://example.com/products/example-product"
+    }
+    assessment {
+      vulnerability_id = "CVE-2024-0001"
+    }
+  }
+}
+`, name)
+}

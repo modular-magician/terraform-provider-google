@@ -121,6 +121,7 @@ fields:
     - api_field: logConfig.sampleRate
     - api_field: maxStreamDuration.nanos
     - api_field: maxStreamDuration.seconds
+    - api_field: metadatas
     - api_field: name
     - api_field: outlierDetection.baseEjectionTime.nanos
     - api_field: outlierDetection.baseEjectionTime.seconds

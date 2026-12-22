@@ -137,6 +137,7 @@ type ProviderModel struct {
 	DeveloperConnectCustomEndpoint         types.String `tfsdk:"developer_connect_custom_endpoint"`
 	DialogflowCustomEndpoint               types.String `tfsdk:"dialogflow_custom_endpoint"`
 	DialogflowCXCustomEndpoint             types.String `tfsdk:"dialogflow_cx_custom_endpoint"`
+	Dialogflowv2CustomEndpoint             types.String `tfsdk:"dialogflowv2_custom_endpoint"`
 	DiscoveryEngineCustomEndpoint          types.String `tfsdk:"discovery_engine_custom_endpoint"`
 	DNSCustomEndpoint                      types.String `tfsdk:"dns_custom_endpoint"`
 	DocumentAICustomEndpoint               types.String `tfsdk:"document_ai_custom_endpoint"`
@@ -145,6 +146,7 @@ type ProviderModel struct {
 	EdgenetworkCustomEndpoint              types.String `tfsdk:"edgenetwork_custom_endpoint"`
 	EssentialContactsCustomEndpoint        types.String `tfsdk:"essential_contacts_custom_endpoint"`
 	EventarcCustomEndpoint                 types.String `tfsdk:"eventarc_custom_endpoint"`
+	FaultTestingCustomEndpoint             types.String `tfsdk:"fault_testing_custom_endpoint"`
 	FilestoreCustomEndpoint                types.String `tfsdk:"filestore_custom_endpoint"`
 	FirebaseAppCheckCustomEndpoint         types.String `tfsdk:"firebase_app_check_custom_endpoint"`
 	FirebaseAppHostingCustomEndpoint       types.String `tfsdk:"firebase_app_hosting_custom_endpoint"`
@@ -222,6 +224,7 @@ type ProviderModel struct {
 	SiteVerificationCustomEndpoint         types.String `tfsdk:"site_verification_custom_endpoint"`
 	SourceRepoCustomEndpoint               types.String `tfsdk:"source_repo_custom_endpoint"`
 	SpannerCustomEndpoint                  types.String `tfsdk:"spanner_custom_endpoint"`
+	SpeechCustomEndpoint                   types.String `tfsdk:"speech_custom_endpoint"`
 	SQLCustomEndpoint                      types.String `tfsdk:"sql_custom_endpoint"`
 	StorageCustomEndpoint                  types.String `tfsdk:"storage_custom_endpoint"`
 	StorageBatchOperationsCustomEndpoint   types.String `tfsdk:"storage_batch_operations_custom_endpoint"`
@@ -233,8 +236,10 @@ type ProviderModel struct {
 	TagsLocationCustomEndpoint             types.String `tfsdk:"tags_location_custom_endpoint"`
 	TpuV2CustomEndpoint                    types.String `tfsdk:"tpu_v2_custom_endpoint"`
 	TranscoderCustomEndpoint               types.String `tfsdk:"transcoder_custom_endpoint"`
+	TranslateCustomEndpoint                types.String `tfsdk:"translate_custom_endpoint"`
 	VectorSearchCustomEndpoint             types.String `tfsdk:"vector_search_custom_endpoint"`
 	VertexAICustomEndpoint                 types.String `tfsdk:"vertex_ai_custom_endpoint"`
+	VertexAiAadCustomEndpoint              types.String `tfsdk:"vertex_ai_aad_custom_endpoint"`
 	VmmigrationCustomEndpoint              types.String `tfsdk:"vmmigration_custom_endpoint"`
 	VmwareengineCustomEndpoint             types.String `tfsdk:"vmwareengine_custom_endpoint"`
 	VPCAccessCustomEndpoint                types.String `tfsdk:"vpc_access_custom_endpoint"`

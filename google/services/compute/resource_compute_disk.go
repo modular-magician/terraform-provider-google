@@ -392,6 +392,8 @@ func ExpandStoragePoolUrl(v interface{}, d tpgresource.TerraformResourceData, co
 	return replacedStr, nil
 }
 
+const ComputeDiskApiVersion = "2026-11-01"
+
 var (
 	_ = bytes.Clone
 	_ = context.WithCancel
@@ -683,6 +685,16 @@ These images can be referred by family name here.`,
 Please refer to the field 'effective_labels' for all of the labels present on the resource.`,
 				Elem: &schema.Schema{Type: schema.TypeString},
 			},
+			"license_codes": {
+				Type:        schema.TypeList,
+				Computed:    true,
+				Optional:    true,
+				ForceNew:    true,
+				Description: `Integer license codes indicating which licenses are attached to this disk.`,
+				Elem: &schema.Schema{
+					Type: schema.TypeString,
+				},
+			},
 			"licenses": {
 				Type:        schema.TypeList,
 				Computed:    true,
@@ -862,6 +874,55 @@ For example, the following are valid values:
 * 'projects/project/zones/zone/instantSnapshots/instantSnapshot'
 * 'zones/zone/instantSnapshots/instantSnapshot'`,
 			},
+			"source_machine_image": {
+				Type:             schema.TypeString,
+				Optional:         true,
+				ForceNew:         true,
+				DiffSuppressFunc: tpgresource.CompareSelfLinkOrResourceName,
+				Description: `The source machine image used to create this disk. If the source machine image is
+encrypted with a customer-managed encryption key, you must also specify the
+'source_machine_image_encryption_key' block. When creating a disk from a machine image,
+you must also specify the 'source_machine_image_disk_device_name' field.
+You can provide this as a partial or full URL to the resource. For example, the following
+are valid values:
+
+* 'https://www.googleapis.com/compute/v1/projects/{project}/global/machineImages/{machineImage}'
+* 'projects/{project}/global/machineImages/{machineImage}'
+* 'global/machineImages/{machineImage}'`,
+			},
+			"source_machine_image_disk_device_name": {
+				Type:     schema.TypeString,
+				Optional: true,
+				ForceNew: true,
+				Description: `The device name of the disk in the source machine image to restore from. If
+'source_machine_image' is set, this field is required. Otherwise, setting this
+field is not allowed.`,
+			},
+			"source_machine_image_encryption_key": {
+				Type:     schema.TypeList,
+				Optional: true,
+				ForceNew: true,
+				Description: `The customer-managed encryption key (CMEK) of the source machine image. Required if
+the source machine image is protected by a customer-managed encryption key.`,
+				MaxItems: 1,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"kms_key_name": {
+							Type:        schema.TypeString,
+							Optional:    true,
+							ForceNew:    true,
+							Description: `The name of the encryption key that is stored in Google Cloud KMS.`,
+						},
+						"kms_key_service_account": {
+							Type:     schema.TypeString,
+							Optional: true,
+							ForceNew: true,
+							Description: `The service account used for the encryption request for the given KMS key.
+If absent, the Compute Engine Service Agent service account is used.`,
+						},
+					},
+				},
+			},
 			"source_snapshot_encryption_key": {
 				Type:     schema.TypeList,
 				Optional: true,
@@ -1003,6 +1064,16 @@ For example, if you created the persistent disk from an instant snapshot that wa
 deleted and recreated under the same name, the source instant snapshot ID would identify
 the exact version of the instant snapshot that was used.`,
 			},
+			"source_machine_image_id": {
+				Type:     schema.TypeString,
+				Computed: true,
+				Description: `The ID value of the machine image used to create this disk. This value
+identifies the exact machine image that was used to create this persistent
+disk. For example, if you created the persistent disk from a machine image
+that was later deleted and recreated under the same name, the source
+machine image ID would identify the exact version of the machine image that was
+used.`,
+			},
 			"source_snapshot_id": {
 				Type:     schema.TypeString,
 				Computed: true,
@@ -1114,6 +1185,24 @@ func resourceComputeDiskCreate(d *schema.ResourceData, meta interface{}) error {
 	} else if v, ok := d.GetOkExists("source_snapshot_encryption_key"); !tpgresource.IsEmptyValue(reflect.ValueOf(sourceSnapshotEncryptionKeyProp)) && (ok || !reflect.DeepEqual(v, sourceSnapshotEncryptionKeyProp)) {
 		obj["sourceSnapshotEncryptionKey"] = sourceSnapshotEncryptionKeyProp
 	}
+	sourceMachineImageProp, err := expandComputeDiskSourceMachineImage(d.Get("source_machine_image"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("source_machine_image"); !tpgresource.IsEmptyValue(reflect.ValueOf(sourceMachineImageProp)) && (ok || !reflect.DeepEqual(v, sourceMachineImageProp)) {
+		obj["sourceMachineImage"] = sourceMachineImageProp
+	}
+	sourceMachineImageDiskDeviceNameProp, err := expandComputeDiskSourceMachineImageDiskDeviceName(d.Get("source_machine_image_disk_device_name"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("source_machine_image_disk_device_name"); !tpgresource.IsEmptyValue(reflect.ValueOf(sourceMachineImageDiskDeviceNameProp)) && (ok || !reflect.DeepEqual(v, sourceMachineImageDiskDeviceNameProp)) {
+		obj["sourceMachineImageDiskDeviceName"] = sourceMachineImageDiskDeviceNameProp
+	}
+	sourceMachineImageEncryptionKeyProp, err := expandComputeDiskSourceMachineImageEncryptionKey(d.Get("source_machine_image_encryption_key"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("source_machine_image_encryption_key"); !tpgresource.IsEmptyValue(reflect.ValueOf(sourceMachineImageEncryptionKeyProp)) && (ok || !reflect.DeepEqual(v, sourceMachineImageEncryptionKeyProp)) {
+		obj["sourceMachineImageEncryptionKey"] = sourceMachineImageEncryptionKeyProp
+	}
 	sourceStorageObjectProp, err := expandComputeDiskSourceStorageObject(d.Get("source_storage_object"), d, config)
 	if err != nil {
 		return err
@@ -1222,6 +1311,12 @@ func resourceComputeDiskCreate(d *schema.ResourceData, meta interface{}) error {
 	} else if v, ok := d.GetOkExists("licenses"); !tpgresource.IsEmptyValue(reflect.ValueOf(licensesProp)) && (ok || !reflect.DeepEqual(v, licensesProp)) {
 		obj["licenses"] = licensesProp
 	}
+	licenseCodesProp, err := expandComputeDiskLicenseCodes(d.Get("license_codes"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("license_codes"); !tpgresource.IsEmptyValue(reflect.ValueOf(licenseCodesProp)) && (ok || !reflect.DeepEqual(v, licenseCodesProp)) {
+		obj["licenseCodes"] = licenseCodesProp
+	}
 	storagePoolProp, err := expandComputeDiskStoragePool(d.Get("storage_pool"), d, config)
 	if err != nil {
 		return err
@@ -1258,7 +1353,7 @@ func resourceComputeDiskCreate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks")
+	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks")
 	if err != nil {
 		return err
 	}
@@ -1279,14 +1374,15 @@ func resourceComputeDiskCreate(d *schema.ResourceData, meta interface{}) error {
 
 	headers := make(http.Header)
 	res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "POST",
-		Project:   billingProject,
-		RawURL:    url,
-		UserAgent: userAgent,
-		Body:      obj,
-		Timeout:   d.Timeout(schema.TimeoutCreate),
-		Headers:   headers,
+		Config:     config,
+		Method:     "POST",
+		Project:    billingProject,
+		RawURL:     url,
+		UserAgent:  userAgent,
+		Body:       obj,
+		Timeout:    d.Timeout(schema.TimeoutCreate),
+		Headers:    headers,
+		ApiVersion: ComputeDiskApiVersion,
 	})
 	if err != nil {
 		return fmt.Errorf("Error creating Disk: %s", err)
@@ -1342,7 +1438,7 @@ func resourceComputeDiskRead(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}")
+	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}")
 	if err != nil {
 		return err
 	}
@@ -1362,12 +1458,13 @@ func resourceComputeDiskRead(d *schema.ResourceData, meta interface{}) error {
 
 	headers := make(http.Header)
 	res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "GET",
-		Project:   billingProject,
-		RawURL:    url,
-		UserAgent: userAgent,
-		Headers:   headers,
+		Config:     config,
+		Method:     "GET",
+		Project:    billingProject,
+		RawURL:     url,
+		UserAgent:  userAgent,
+		Headers:    headers,
+		ApiVersion: ComputeDiskApiVersion,
 	})
 	if err != nil {
 		return transport_tpg.HandleNotFoundError(err, d, fmt.Sprintf("ComputeDisk %q", d.Id()))
@@ -1490,9 +1587,10 @@ func resourceComputeDiskUpdate(d *schema.ResourceData, meta interface{}) error {
 		if err != nil {
 			return err
 		}
-		url, _ := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}/setLabels")
+		url, _ := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}/setLabels")
 		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
 			Config: config, Method: "POST", Project: billingProject, RawURL: url, UserAgent: userAgent, Body: obj, Timeout: d.Timeout(schema.TimeoutUpdate),
+			ApiVersion: ComputeDiskApiVersion,
 		})
 		if err != nil {
 			return fmt.Errorf("Error updating Disk %q labels: %s", d.Id(), err)
@@ -1511,9 +1609,10 @@ func resourceComputeDiskUpdate(d *schema.ResourceData, meta interface{}) error {
 		if err != nil {
 			return err
 		}
-		url, _ := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}/resize")
+		url, _ := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}/resize")
 		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
 			Config: config, Method: "POST", Project: billingProject, RawURL: url, UserAgent: userAgent, Body: obj, Timeout: d.Timeout(schema.TimeoutUpdate),
+			ApiVersion: ComputeDiskApiVersion,
 		})
 		if err != nil {
 			return fmt.Errorf("Error resizing Disk %q: %s", d.Id(), err)
@@ -1541,10 +1640,11 @@ func resourceComputeDiskUpdate(d *schema.ResourceData, meta interface{}) error {
 		if err != nil {
 			return err
 		}
-		baseUrl, _ := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}")
+		baseUrl, _ := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}")
 		url := fmt.Sprintf("%s?paths=%s", baseUrl, strings.Join(paths, "&paths="))
 		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
 			Config: config, Method: "PATCH", Project: billingProject, RawURL: url, UserAgent: userAgent, Body: obj, Timeout: d.Timeout(schema.TimeoutUpdate),
+			ApiVersion: ComputeDiskApiVersion,
 		})
 		if err != nil {
 			return fmt.Errorf("Error updating Disk %q performance: %s", d.Id(), err)
@@ -1564,9 +1664,10 @@ func resourceComputeDiskUpdate(d *schema.ResourceData, meta interface{}) error {
 		if err != nil {
 			return err
 		}
-		url, _ := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}?paths=accessMode")
+		url, _ := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}?paths=accessMode")
 		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
 			Config: config, Method: "PATCH", Project: billingProject, RawURL: url, UserAgent: userAgent, Body: obj, Timeout: d.Timeout(schema.TimeoutUpdate),
+			ApiVersion: ComputeDiskApiVersion,
 		})
 		if err != nil {
 			return fmt.Errorf("Error updating Disk %q access mode: %s", d.Id(), err)
@@ -1583,12 +1684,13 @@ func resourceComputeDiskUpdate(d *schema.ResourceData, meta interface{}) error {
 		if err != nil {
 			return fmt.Errorf("error updating Disk %q KMS key: %w", d.Id(), err)
 		}
-		url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}/updateKmsKey")
+		url, err := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}/updateKmsKey")
 		if err != nil {
 			return err
 		}
 		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
 			Config: config, Method: "POST", Project: billingProject, RawURL: url, UserAgent: userAgent, Body: obj, Timeout: d.Timeout(schema.TimeoutUpdate),
+			ApiVersion: ComputeDiskApiVersion,
 		})
 		if err != nil {
 			return fmt.Errorf("error updating Disk %q KMS key: %w", d.Id(), err)
@@ -1624,7 +1726,7 @@ func resourceComputeDiskDelete(d *schema.ResourceData, meta interface{}) error {
 		return fmt.Errorf("Error fetching project for Disk: %s", err)
 	}
 	billingProject = project
-	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}")
+	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.VersionedUrl(Product, config)+"projects/{{project}}/zones/{{zone}}/disks/{{name}}")
 	if err != nil {
 		return err
 	}
@@ -1638,11 +1740,12 @@ func resourceComputeDiskDelete(d *schema.ResourceData, meta interface{}) error {
 
 	headers := make(http.Header)
 	readRes, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "GET",
-		Project:   project,
-		RawURL:    url,
-		UserAgent: userAgent,
+		Config:     config,
+		Method:     "GET",
+		Project:    project,
+		RawURL:     url,
+		UserAgent:  userAgent,
+		ApiVersion: ComputeDiskApiVersion,
 	})
 	if err != nil {
 		return transport_tpg.HandleNotFoundError(err, d, fmt.Sprintf("ComputeDisk %q", d.Id()))
@@ -1796,14 +1899,15 @@ func resourceComputeDiskDelete(d *schema.ResourceData, meta interface{}) error {
 
 	log.Printf("[DEBUG] Deleting Disk %q", d.Id())
 	res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "DELETE",
-		Project:   billingProject,
-		RawURL:    url,
-		UserAgent: userAgent,
-		Body:      obj,
-		Timeout:   d.Timeout(schema.TimeoutDelete),
-		Headers:   headers,
+		Config:     config,
+		Method:     "DELETE",
+		Project:    billingProject,
+		RawURL:     url,
+		UserAgent:  userAgent,
+		Body:       obj,
+		Timeout:    d.Timeout(schema.TimeoutDelete),
+		Headers:    headers,
+		ApiVersion: ComputeDiskApiVersion,
 	})
 	if err != nil {
 		return transport_tpg.HandleNotFoundError(err, d, "Disk")
@@ -1983,6 +2087,18 @@ func flattenComputeDiskSourceSnapshotEncryptionKeyKmsKeyServiceAccount(v interfa
 }
 
 func flattenComputeDiskSourceSnapshotId(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenComputeDiskSourceMachineImage(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenComputeDiskSourceMachineImageDiskDeviceName(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenComputeDiskSourceMachineImageId(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	return v
 }
 
@@ -2179,6 +2295,10 @@ func flattenComputeDiskLicenses(v interface{}, d *schema.ResourceData, config *t
 		return v
 	}
 	return tpgresource.ConvertAndMapStringArr(v.([]interface{}), tpgresource.ConvertSelfLinkToV1)
+}
+
+func flattenComputeDiskLicenseCodes(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
 }
 
 func flattenComputeDiskStoragePool(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
@@ -2447,6 +2567,51 @@ func expandComputeDiskSourceSnapshotEncryptionKeyKmsKeyServiceAccount(v interfac
 	return v, nil
 }
 
+func expandComputeDiskSourceMachineImage(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandComputeDiskSourceMachineImageDiskDeviceName(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandComputeDiskSourceMachineImageEncryptionKey(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedKmsKeyName, err := expandComputeDiskSourceMachineImageEncryptionKeyKmsKeyName(original["kms_key_name"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedKmsKeyName); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["kmsKeyName"] = transformedKmsKeyName
+	}
+
+	transformedKmsKeyServiceAccount, err := expandComputeDiskSourceMachineImageEncryptionKeyKmsKeyServiceAccount(original["kms_key_service_account"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedKmsKeyServiceAccount); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["kmsKeyServiceAccount"] = transformedKmsKeyServiceAccount
+	}
+
+	return transformed, nil
+}
+
+func expandComputeDiskSourceMachineImageEncryptionKeyKmsKeyName(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandComputeDiskSourceMachineImageEncryptionKeyKmsKeyServiceAccount(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
 func expandComputeDiskSourceStorageObject(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 	return v, nil
 }
@@ -2622,6 +2787,10 @@ func expandComputeDiskLicenses(v interface{}, d tpgresource.TerraformResourceDat
 		req = append(req, f.RelativeLink())
 	}
 	return req, nil
+}
+
+func expandComputeDiskLicenseCodes(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
 }
 
 func expandComputeDiskStoragePool(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
@@ -2800,6 +2969,15 @@ func ResourceComputeDiskFlatten(d *schema.ResourceData, meta interface{}, res ma
 	if err = d.Set("source_snapshot_id", flattenComputeDiskSourceSnapshotId(res["sourceSnapshotId"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Disk: %s", err)
 	}
+	if err = d.Set("source_machine_image", flattenComputeDiskSourceMachineImage(res["sourceMachineImage"], d, config)); err != nil {
+		return fmt.Errorf("Error reading Disk: %s", err)
+	}
+	if err = d.Set("source_machine_image_disk_device_name", flattenComputeDiskSourceMachineImageDiskDeviceName(res["sourceMachineImageDiskDeviceName"], d, config)); err != nil {
+		return fmt.Errorf("Error reading Disk: %s", err)
+	}
+	if err = d.Set("source_machine_image_id", flattenComputeDiskSourceMachineImageId(res["sourceMachineImageId"], d, config)); err != nil {
+		return fmt.Errorf("Error reading Disk: %s", err)
+	}
 	if err = d.Set("label_fingerprint", flattenComputeDiskLabelFingerprint(res["labelFingerprint"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Disk: %s", err)
 	}
@@ -2864,6 +3042,9 @@ func ResourceComputeDiskFlatten(d *schema.ResourceData, meta interface{}, res ma
 		return fmt.Errorf("Error reading Disk: %s", err)
 	}
 	if err = d.Set("licenses", flattenComputeDiskLicenses(res["licenses"], d, config)); err != nil {
+		return fmt.Errorf("Error reading Disk: %s", err)
+	}
+	if err = d.Set("license_codes", flattenComputeDiskLicenseCodes(res["licenseCodes"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Disk: %s", err)
 	}
 	if err = d.Set("storage_pool", flattenComputeDiskStoragePool(res["storagePool"], d, config)); err != nil {

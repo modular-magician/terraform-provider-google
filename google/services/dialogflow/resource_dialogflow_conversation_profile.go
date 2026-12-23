@@ -740,7 +740,7 @@ Expects the format "projects/<Project ID>/locations/<Location ID>/topics/<Topic 
 						"live_person_config": {
 							Type:        schema.TypeList,
 							Optional:    true,
-							Description: `Config for using LivePerson.`,
+							Description: `Config for using LivePerson. Mutually exclusive with 'salesforce_live_agent_config'.`,
 							MaxItems:    1,
 							Elem: &schema.Resource{
 								Schema: map[string]*schema.Schema{
@@ -751,6 +751,41 @@ Expects the format "projects/<Project ID>/locations/<Location ID>/topics/<Topic 
 									},
 								},
 							},
+							ConflictsWith: []string{"human_agent_handoff_config.0.salesforce_live_agent_config"},
+						},
+						"salesforce_live_agent_config": {
+							Type:        schema.TypeList,
+							Optional:    true,
+							Description: `Config for using Salesforce Live Agent. Mutually exclusive with 'live_person_config'.`,
+							MaxItems:    1,
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"button_id": {
+										Type:        schema.TypeString,
+										Required:    true,
+										Description: `Live Agent chat button ID.`,
+									},
+									"deployment_id": {
+										Type:        schema.TypeString,
+										Required:    true,
+										Description: `Live Agent deployment ID.`,
+									},
+									"endpoint_domain": {
+										Type:     schema.TypeString,
+										Required: true,
+										Description: `Domain of the Live Agent endpoint for this agent. You can find
+the endpoint URL in the 'Live Agent settings' page. For example if the URL
+has the form 'https://d.la4-c2-phx.salesforceliveagent.com/...',
+you should fill in 'd.la4-c2-phx.salesforceliveagent.com'.`,
+									},
+									"organization_id": {
+										Type:        schema.TypeString,
+										Required:    true,
+										Description: `The organization ID of the Salesforce account.`,
+									},
+								},
+							},
+							ConflictsWith: []string{"human_agent_handoff_config.0.live_person_config"},
 						},
 					},
 				},
@@ -848,6 +883,54 @@ Expects the format "projects/<Project ID>/locations/<Location ID>/topics/<Topic 
 				Type:        schema.TypeString,
 				Optional:    true,
 				Description: `Name of the CX SecuritySettings reference for the agent.`,
+			},
+			"sip_config": {
+				Type:        schema.TypeList,
+				Optional:    true,
+				Description: `Configuration for SIP.`,
+				MaxItems:    1,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"allow_virtual_agent_interaction": {
+							Type:        schema.TypeBool,
+							Optional:    true,
+							Description: `Allows interactions with a Dialogflow virtual agent even if the call is connected for SIPREC purposes.`,
+						},
+						"copy_inbound_call_leg_headers": {
+							Type:        schema.TypeList,
+							Optional:    true,
+							Description: `List of inbound call leg headers to be copied to outbound call legs created later.`,
+							Elem: &schema.Schema{
+								Type: schema.TypeString,
+							},
+						},
+						"create_conversation_on_the_fly": {
+							Type:        schema.TypeBool,
+							Optional:    true,
+							Description: `Asks Dialogflow Telephony to create the conversation provided in the SIP header on the fly when the call comes in.`,
+						},
+						"ignore_reinvite_media_direction": {
+							Type:        schema.TypeBool,
+							Optional:    true,
+							Description: `Ignores any media direction in the reINVITE SDP offer. Reuse the previous media direction.`,
+						},
+						"inactive_start": {
+							Type:        schema.TypeBool,
+							Optional:    true,
+							Description: `Starts the conversation with inactive SDP directives`,
+						},
+						"keep_conversation_running": {
+							Type:        schema.TypeBool,
+							Optional:    true,
+							Description: `Keeps the conversation running even if the call is disconnected.`,
+						},
+						"max_audio_recording_duration": {
+							Type:        schema.TypeString,
+							Optional:    true,
+							Description: `Max duration for audio recording. Overrides the default value of 15 min. Max value is 8 hours.`,
+						},
+					},
+				},
 			},
 			"stt_config": {
 				Type:        schema.TypeList,
@@ -1123,6 +1206,12 @@ func resourceDialogflowConversationProfileCreate(d *schema.ResourceData, meta in
 		return err
 	} else if v, ok := d.GetOkExists("tts_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(ttsConfigProp)) && (ok || !reflect.DeepEqual(v, ttsConfigProp)) {
 		obj["ttsConfig"] = ttsConfigProp
+	}
+	sipConfigProp, err := expandDialogflowConversationProfileSipConfig(d.Get("sip_config"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("sip_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(sipConfigProp)) && (ok || !reflect.DeepEqual(v, sipConfigProp)) {
+		obj["sipConfig"] = sipConfigProp
 	}
 	newRecognitionResultNotificationConfigProp, err := expandDialogflowConversationProfileNewRecognitionResultNotificationConfig(d.Get("new_recognition_result_notification_config"), d, config)
 	if err != nil {
@@ -1424,6 +1513,12 @@ func resourceDialogflowConversationProfileUpdate(d *schema.ResourceData, meta in
 	} else if v, ok := d.GetOkExists("tts_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, ttsConfigProp)) {
 		obj["ttsConfig"] = ttsConfigProp
 	}
+	sipConfigProp, err := expandDialogflowConversationProfileSipConfig(d.Get("sip_config"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("sip_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, sipConfigProp)) {
+		obj["sipConfig"] = sipConfigProp
+	}
 	newRecognitionResultNotificationConfigProp, err := expandDialogflowConversationProfileNewRecognitionResultNotificationConfig(d.Get("new_recognition_result_notification_config"), d, config)
 	if err != nil {
 		return err
@@ -1486,6 +1581,10 @@ func resourceDialogflowConversationProfileUpdate(d *schema.ResourceData, meta in
 
 	if d.HasChange("tts_config") {
 		updateMask = append(updateMask, "ttsConfig")
+	}
+
+	if d.HasChange("sip_config") {
+		updateMask = append(updateMask, "sipConfig")
 	}
 
 	if d.HasChange("new_recognition_result_notification_config") {
@@ -2333,6 +2432,8 @@ func flattenDialogflowConversationProfileHumanAgentHandoffConfig(v interface{}, 
 	transformed := make(map[string]interface{})
 	transformed["live_person_config"] =
 		flattenDialogflowConversationProfileHumanAgentHandoffConfigLivePersonConfig(original["livePersonConfig"], d, config)
+	transformed["salesforce_live_agent_config"] =
+		flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfig(original["salesforceLiveAgentConfig"], d, config)
 	return []interface{}{transformed}
 }
 func flattenDialogflowConversationProfileHumanAgentHandoffConfigLivePersonConfig(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
@@ -2349,6 +2450,41 @@ func flattenDialogflowConversationProfileHumanAgentHandoffConfigLivePersonConfig
 	return []interface{}{transformed}
 }
 func flattenDialogflowConversationProfileHumanAgentHandoffConfigLivePersonConfigAccountNumber(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfig(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["organization_id"] =
+		flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigOrganizationId(original["organizationId"], d, config)
+	transformed["deployment_id"] =
+		flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigDeploymentId(original["deploymentId"], d, config)
+	transformed["button_id"] =
+		flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigButtonId(original["buttonId"], d, config)
+	transformed["endpoint_domain"] =
+		flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigEndpointDomain(original["endpointDomain"], d, config)
+	return []interface{}{transformed}
+}
+func flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigOrganizationId(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigDeploymentId(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigButtonId(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigEndpointDomain(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	return v
 }
 
@@ -2620,6 +2756,59 @@ func flattenDialogflowConversationProfileTtsConfigVoiceName(v interface{}, d *sc
 }
 
 func flattenDialogflowConversationProfileTtsConfigVoiceSsmlGender(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileSipConfig(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["create_conversation_on_the_fly"] =
+		flattenDialogflowConversationProfileSipConfigCreateConversationOnTheFly(original["createConversationOnTheFly"], d, config)
+	transformed["inactive_start"] =
+		flattenDialogflowConversationProfileSipConfigInactiveStart(original["inactiveStart"], d, config)
+	transformed["max_audio_recording_duration"] =
+		flattenDialogflowConversationProfileSipConfigMaxAudioRecordingDuration(original["maxAudioRecordingDuration"], d, config)
+	transformed["allow_virtual_agent_interaction"] =
+		flattenDialogflowConversationProfileSipConfigAllowVirtualAgentInteraction(original["allowVirtualAgentInteraction"], d, config)
+	transformed["keep_conversation_running"] =
+		flattenDialogflowConversationProfileSipConfigKeepConversationRunning(original["keepConversationRunning"], d, config)
+	transformed["copy_inbound_call_leg_headers"] =
+		flattenDialogflowConversationProfileSipConfigCopyInboundCallLegHeaders(original["copyInboundCallLegHeaders"], d, config)
+	transformed["ignore_reinvite_media_direction"] =
+		flattenDialogflowConversationProfileSipConfigIgnoreReinviteMediaDirection(original["ignoreReinviteMediaDirection"], d, config)
+	return []interface{}{transformed}
+}
+func flattenDialogflowConversationProfileSipConfigCreateConversationOnTheFly(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileSipConfigInactiveStart(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileSipConfigMaxAudioRecordingDuration(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileSipConfigAllowVirtualAgentInteraction(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileSipConfigKeepConversationRunning(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileSipConfigCopyInboundCallLegHeaders(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDialogflowConversationProfileSipConfigIgnoreReinviteMediaDirection(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	return v
 }
 
@@ -3849,6 +4038,13 @@ func expandDialogflowConversationProfileHumanAgentHandoffConfig(v interface{}, d
 		transformed["livePersonConfig"] = transformedLivePersonConfig
 	}
 
+	transformedSalesforceLiveAgentConfig, err := expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfig(original["salesforce_live_agent_config"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedSalesforceLiveAgentConfig); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["salesforceLiveAgentConfig"] = transformedSalesforceLiveAgentConfig
+	}
+
 	return transformed, nil
 }
 
@@ -3875,6 +4071,65 @@ func expandDialogflowConversationProfileHumanAgentHandoffConfigLivePersonConfig(
 }
 
 func expandDialogflowConversationProfileHumanAgentHandoffConfigLivePersonConfigAccountNumber(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfig(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedOrganizationId, err := expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigOrganizationId(original["organization_id"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedOrganizationId); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["organizationId"] = transformedOrganizationId
+	}
+
+	transformedDeploymentId, err := expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigDeploymentId(original["deployment_id"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedDeploymentId); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["deploymentId"] = transformedDeploymentId
+	}
+
+	transformedButtonId, err := expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigButtonId(original["button_id"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedButtonId); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["buttonId"] = transformedButtonId
+	}
+
+	transformedEndpointDomain, err := expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigEndpointDomain(original["endpoint_domain"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedEndpointDomain); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["endpointDomain"] = transformedEndpointDomain
+	}
+
+	return transformed, nil
+}
+
+func expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigOrganizationId(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigDeploymentId(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigButtonId(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileHumanAgentHandoffConfigSalesforceLiveAgentConfigEndpointDomain(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 	return v, nil
 }
 
@@ -4295,6 +4550,98 @@ func expandDialogflowConversationProfileTtsConfigVoiceSsmlGender(v interface{}, 
 	return v, nil
 }
 
+func expandDialogflowConversationProfileSipConfig(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedCreateConversationOnTheFly, err := expandDialogflowConversationProfileSipConfigCreateConversationOnTheFly(original["create_conversation_on_the_fly"], d, config)
+	if err != nil {
+		return nil, err
+	} else {
+		transformed["createConversationOnTheFly"] = transformedCreateConversationOnTheFly
+	}
+
+	transformedInactiveStart, err := expandDialogflowConversationProfileSipConfigInactiveStart(original["inactive_start"], d, config)
+	if err != nil {
+		return nil, err
+	} else {
+		transformed["inactiveStart"] = transformedInactiveStart
+	}
+
+	transformedMaxAudioRecordingDuration, err := expandDialogflowConversationProfileSipConfigMaxAudioRecordingDuration(original["max_audio_recording_duration"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedMaxAudioRecordingDuration); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["maxAudioRecordingDuration"] = transformedMaxAudioRecordingDuration
+	}
+
+	transformedAllowVirtualAgentInteraction, err := expandDialogflowConversationProfileSipConfigAllowVirtualAgentInteraction(original["allow_virtual_agent_interaction"], d, config)
+	if err != nil {
+		return nil, err
+	} else {
+		transformed["allowVirtualAgentInteraction"] = transformedAllowVirtualAgentInteraction
+	}
+
+	transformedKeepConversationRunning, err := expandDialogflowConversationProfileSipConfigKeepConversationRunning(original["keep_conversation_running"], d, config)
+	if err != nil {
+		return nil, err
+	} else {
+		transformed["keepConversationRunning"] = transformedKeepConversationRunning
+	}
+
+	transformedCopyInboundCallLegHeaders, err := expandDialogflowConversationProfileSipConfigCopyInboundCallLegHeaders(original["copy_inbound_call_leg_headers"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedCopyInboundCallLegHeaders); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["copyInboundCallLegHeaders"] = transformedCopyInboundCallLegHeaders
+	}
+
+	transformedIgnoreReinviteMediaDirection, err := expandDialogflowConversationProfileSipConfigIgnoreReinviteMediaDirection(original["ignore_reinvite_media_direction"], d, config)
+	if err != nil {
+		return nil, err
+	} else {
+		transformed["ignoreReinviteMediaDirection"] = transformedIgnoreReinviteMediaDirection
+	}
+
+	return transformed, nil
+}
+
+func expandDialogflowConversationProfileSipConfigCreateConversationOnTheFly(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileSipConfigInactiveStart(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileSipConfigMaxAudioRecordingDuration(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileSipConfigAllowVirtualAgentInteraction(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileSipConfigKeepConversationRunning(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileSipConfigCopyInboundCallLegHeaders(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDialogflowConversationProfileSipConfigIgnoreReinviteMediaDirection(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
 func expandDialogflowConversationProfileNewRecognitionResultNotificationConfig(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 	if v == nil {
 		return nil, nil
@@ -4377,6 +4724,9 @@ func ResourceDialogflowConversationProfileFlatten(d *schema.ResourceData, meta i
 		return fmt.Errorf("Error reading ConversationProfile: %s", err)
 	}
 	if err = d.Set("tts_config", flattenDialogflowConversationProfileTtsConfig(res["ttsConfig"], d, config)); err != nil {
+		return fmt.Errorf("Error reading ConversationProfile: %s", err)
+	}
+	if err = d.Set("sip_config", flattenDialogflowConversationProfileSipConfig(res["sipConfig"], d, config)); err != nil {
 		return fmt.Errorf("Error reading ConversationProfile: %s", err)
 	}
 	if err = d.Set("new_recognition_result_notification_config", flattenDialogflowConversationProfileNewRecognitionResultNotificationConfig(res["newRecognitionResultNotificationConfig"], d, config)); err != nil {

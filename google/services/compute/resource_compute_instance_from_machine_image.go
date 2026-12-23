@@ -245,6 +245,8 @@ func resourceComputeInstanceFromMachineImageCreate(d *schema.ResourceData, meta 
 		"min_cpu_platform":           "minCpuPlatform",
 		"name":                       "name",
 		"key_revocation_action_type": "keyRevocationActionType",
+		"local_ssd_encryption_mode":  "localSsdEncryptionMode",
+		"private_ipv6_google_access": "privateIpv6GoogleAccess",
 	}
 	for field, key := range forceableScalars {
 		if _, exists := d.GetOkExists(field); !exists {

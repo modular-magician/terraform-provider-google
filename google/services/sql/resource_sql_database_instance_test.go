@@ -2203,6 +2203,7 @@ func TestAccSqlDatabaseInstance_crossProjectClone(t *testing.T) {
 		ExternalProviders: map[string]resource.ExternalProvider{
 			"time": {},
 		},
+		CheckDestroy: testAccSqlDatabaseInstanceDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccSqlDatabaseInstance_crossProjectClone(context),
@@ -2833,6 +2834,74 @@ func TestAccSqlDatabaseInstance_insights(t *testing.T) {
 			{
 				Config: fmt.Sprintf(
 					testGoogleSqlDatabaseInstance_insights, masterID),
+			},
+			{
+				ResourceName:            "google_sql_database_instance.instance",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"deletion_protection"},
+			},
+		},
+	})
+}
+
+func TestAccSqlDatabaseInstance_performanceCaptureConfig(t *testing.T) {
+	t.Parallel()
+
+	context := map[string]interface{}{
+		"random_suffix": acctest.RandString(t, 10),
+	}
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccSqlDatabaseInstanceDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSqlDatabaseInstance_performanceCaptureConfig(context),
+			},
+			{
+				ResourceName:            "google_sql_database_instance.instance",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"deletion_protection"},
+			},
+			{
+				Config: testAccSqlDatabaseInstance_performanceCaptureConfig_update(context),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_sql_database_instance.instance", plancheck.ResourceActionUpdate),
+					},
+				},
+			},
+			{
+				ResourceName:            "google_sql_database_instance.instance",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"deletion_protection"},
+			},
+			{
+				Config: testAccSqlDatabaseInstance_performanceCaptureConfig_unset(context),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_sql_database_instance.instance", plancheck.ResourceActionUpdate),
+					},
+				},
+			},
+			{
+				ResourceName:      "google_sql_database_instance.instance",
+				ImportState:       true,
+				ImportStateVerify: true,
+				// deletion_protection is a client-side only field.
+				ImportStateVerifyIgnore: []string{"deletion_protection"},
+			},
+			{
+				Config: testAccSqlDatabaseInstance_performanceCaptureConfig_update(context),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_sql_database_instance.instance", plancheck.ResourceActionUpdate),
+					},
+				},
 			},
 			{
 				ResourceName:            "google_sql_database_instance.instance",
@@ -3511,6 +3580,7 @@ func TestAccSqlDatabaseInstance_sqlMysqlInstancePvpExample(t *testing.T) {
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccSqlDatabaseInstanceDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccSqlDatabaseInstance_sqlMysqlInstancePvpExample(context),
@@ -9350,6 +9420,116 @@ resource "google_sql_database_instance" "instance" {
   }
 }
 `
+
+func testAccSqlDatabaseInstance_performanceCaptureConfig(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_sql_database_instance" "instance" {
+  name                = "tf-test-%{random_suffix}"
+  region              = "us-central1"
+  database_version    = "MYSQL_8_4"
+  deletion_protection = false
+
+  settings {
+    edition = "ENTERPRISE"
+    tier    = "db-f1-micro"
+
+    insights_config {
+      query_insights_enabled = true
+    }
+
+    performance_capture_config {
+      enabled                               = true
+      probing_interval_seconds              = 30
+      probe_threshold                       = 3
+      running_threads_threshold             = 100
+      seconds_behind_source_threshold       = 3600
+      transaction_duration_threshold        = 300
+      cpu_utilization_threshold_percent     = 80
+      memory_usage_threshold_percent        = 80
+      history_list_length_threshold_count   = 100000
+      semaphore_wait_threshold_count        = 100
+      transaction_lock_wait_threshold_count = 100
+      transaction_kill_threshold_seconds    = 600
+      transaction_kill_type                 = "READ_ONLY_TRANSACTIONS"
+      transaction_kill_excluded_user_hosts  = ["app_user", "admin@10.1.2.3"]
+    }
+  }
+}
+`, context)
+}
+
+func testAccSqlDatabaseInstance_performanceCaptureConfig_update(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_sql_database_instance" "instance" {
+  name                = "tf-test-%{random_suffix}"
+  region              = "us-central1"
+  database_version    = "MYSQL_8_4"
+  deletion_protection = false
+
+  settings {
+    edition = "ENTERPRISE"
+    tier    = "db-f1-micro"
+
+    insights_config {
+      query_insights_enabled = true
+    }
+
+    performance_capture_config {
+      enabled                               = true
+      probing_interval_seconds              = 40
+      probe_threshold                       = 4
+      running_threads_threshold             = 200
+      seconds_behind_source_threshold       = 3700
+      transaction_duration_threshold        = 400
+      cpu_utilization_threshold_percent     = 90
+      memory_usage_threshold_percent        = 90
+      history_list_length_threshold_count   = 200000
+      semaphore_wait_threshold_count        = 200
+      transaction_lock_wait_threshold_count = 200
+      transaction_kill_threshold_seconds    = 700
+      transaction_kill_type                 = "ALL_TRANSACTIONS"
+      transaction_kill_excluded_user_hosts  = ["app_user"]
+    }
+  }
+}
+`, context)
+}
+
+func testAccSqlDatabaseInstance_performanceCaptureConfig_unset(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_sql_database_instance" "instance" {
+  name                = "tf-test-%{random_suffix}"
+  region              = "us-central1"
+  database_version    = "MYSQL_8_4"
+  deletion_protection = false
+
+  settings {
+    edition = "ENTERPRISE"
+    tier    = "db-f1-micro"
+
+    insights_config {
+      query_insights_enabled = true
+    }
+
+    performance_capture_config {
+      enabled                               = false
+      probing_interval_seconds              = 40
+      probe_threshold                       = 4
+      running_threads_threshold             = 200
+      seconds_behind_source_threshold       = 3700
+      transaction_duration_threshold        = 400
+      cpu_utilization_threshold_percent     = 90
+      memory_usage_threshold_percent        = 90
+      history_list_length_threshold_count   = 200000
+      semaphore_wait_threshold_count        = 200
+      transaction_lock_wait_threshold_count = 200
+      transaction_kill_threshold_seconds    = 700
+      transaction_kill_type                 = "ALL_TRANSACTIONS"
+    }
+  }
+}
+`, context)
+}
 
 func testGoogleSqlDatabaseInstance_insights_enhanced_postgres17(instanceName string, enhanced bool) string {
 	return fmt.Sprintf(`resource "google_sql_database_instance" "instance" {

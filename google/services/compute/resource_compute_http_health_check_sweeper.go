@@ -38,6 +38,12 @@ func init() {
 		ListAndAction:  listAndActionComputeHttpHealthCheck,
 		DeleteFunction: testSweepComputeHttpHealthCheck,
 	}
+	// Add dependencies
+	s.Dependencies = []string{
+		"google_compute_backend_service",
+		"google_compute_region_backend_service",
+		"ComputeTargetPool",
+	}
 
 	// Register the sweeper
 	sweeper.AddTestSweepers(s)
@@ -131,11 +137,12 @@ func listAndActionComputeHttpHealthCheck(action sweeper.ResourceAction) error {
 		pageUrl := listUrl
 		for {
 			res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-				Config:    config,
-				Method:    "GET",
-				Project:   config.Project,
-				RawURL:    pageUrl,
-				UserAgent: config.UserAgent,
+				Config:     config,
+				Method:     "GET",
+				Project:    config.Project,
+				RawURL:     pageUrl,
+				UserAgent:  config.UserAgent,
+				ApiVersion: ComputeHttpHealthCheckApiVersion,
 			})
 			if err != nil {
 				log.Printf("[INFO][SWEEPER_LOG] Error in response from request %s: %s", pageUrl, err)
@@ -222,11 +229,12 @@ func deleteResourceComputeHttpHealthCheck(config *transport_tpg.Config, d *tpgre
 
 	// Don't wait on operations as we may have a lot to delete
 	_, err = transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "DELETE",
-		Project:   config.Project,
-		RawURL:    url,
-		UserAgent: config.UserAgent,
+		Config:     config,
+		Method:     "DELETE",
+		Project:    config.Project,
+		RawURL:     url,
+		UserAgent:  config.UserAgent,
+		ApiVersion: ComputeHttpHealthCheckApiVersion,
 	})
 	if err != nil {
 		log.Printf("[INFO][SWEEPER_LOG] Error deleting for url %s : %s", url, err)

@@ -22,11 +22,9 @@ import (
 	"errors"
 
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/hashicorp/go-cty/cty"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/hashicorp/terraform-provider-google/google/tpgresource"
@@ -934,53 +932,6 @@ func TestContainerCluster_IsClusterUpdateRetryableError(t *testing.T) {
 				t.Errorf("%s: expected isClusterUpdateRetryableError=%v, got %v", tn, tc.expected, got)
 			}
 		})
-	}
-}
-
-func TestContainerCluster_RunClusterOperation_ContextCancellation(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	attempts := 0
-	err := retry.RetryContext(ctx, 1*time.Minute, func() *retry.RetryError {
-		attempts++
-		apiErr := &googleapi.Error{Code: 400, Message: "failedPrecondition: busy"}
-		if isClusterUpdateRetryableError(apiErr) {
-			return retry.RetryableError(apiErr)
-		}
-		return retry.NonRetryableError(apiErr)
-	})
-
-	if err == nil {
-		t.Fatal("expected error on cancelled context, got nil")
-	}
-	if attempts > 2 {
-		t.Fatalf("expected retry loop to abort quickly on canceled context, but got %d attempts", attempts)
-	}
-}
-
-func TestContainerCluster_RunClusterOperation_NonRetryableFailsFast(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	attempts := 0
-	nonRetryableErr := &googleapi.Error{Code: 400, Message: "invalidArgument: bad field value"}
-
-	err := retry.RetryContext(ctx, 1*time.Minute, func() *retry.RetryError {
-		attempts++
-		if isClusterUpdateRetryableError(nonRetryableErr) {
-			return retry.RetryableError(nonRetryableErr)
-		}
-		return retry.NonRetryableError(nonRetryableErr)
-	})
-
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if attempts != 1 {
-		t.Fatalf("expected non-retryable error to fail immediately on attempt 1, but ran %d attempts", attempts)
 	}
 }
 

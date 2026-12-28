@@ -279,6 +279,10 @@ func TestAccInstanceGroupManager_updatePolicy(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccInstanceGroupManager_rollingUpdatePolicy(igm),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_surge_calculated"),
+					resource.TestCheckResourceAttrSet("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_unavailable_calculated"),
+				),
 			},
 			{
 				ResourceName:            "google_compute_instance_group_manager.igm-rolling-update-policy",
@@ -288,6 +292,10 @@ func TestAccInstanceGroupManager_updatePolicy(t *testing.T) {
 			},
 			{
 				Config: testAccInstanceGroupManager_rollingUpdatePolicy2(igm),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_surge_calculated", "2"),
+					resource.TestCheckResourceAttr("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_unavailable_calculated", "2"),
+				),
 			},
 
 			{
@@ -298,6 +306,10 @@ func TestAccInstanceGroupManager_updatePolicy(t *testing.T) {
 			},
 			{
 				Config: testAccInstanceGroupManager_rollingUpdatePolicy3(igm),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_surge_calculated", "0"),
+					resource.TestCheckResourceAttr("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_unavailable_calculated", "2"),
+				),
 			},
 			{
 				ResourceName:            "google_compute_instance_group_manager.igm-rolling-update-policy",
@@ -307,6 +319,10 @@ func TestAccInstanceGroupManager_updatePolicy(t *testing.T) {
 			},
 			{
 				Config: testAccInstanceGroupManager_rollingUpdatePolicy4(igm),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_surge_calculated", "2"),
+					resource.TestCheckResourceAttr("google_compute_instance_group_manager.igm-rolling-update-policy", "update_policy.0.max_unavailable_calculated", "0"),
+				),
 			},
 			{
 				ResourceName:            "google_compute_instance_group_manager.igm-rolling-update-policy",

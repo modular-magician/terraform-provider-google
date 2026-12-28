@@ -12,6 +12,7 @@ fields:
     - field: effective_labels
       provider_only: true
     - api_field: importOnly
+    - api_field: keyAccessJustificationsPolicy.allowedAccessReasons
     - field: key_ring
       provider_only: true
     - api_field: labels

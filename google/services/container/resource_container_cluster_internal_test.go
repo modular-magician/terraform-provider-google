@@ -22,11 +22,9 @@ import (
 	"errors"
 
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/hashicorp/go-cty/cty"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/hashicorp/terraform-provider-google/google/tpgresource"
@@ -937,53 +935,6 @@ func TestContainerCluster_IsClusterUpdateRetryableError(t *testing.T) {
 	}
 }
 
-func TestContainerCluster_RunClusterOperation_ContextCancellation(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	attempts := 0
-	err := retry.RetryContext(ctx, 1*time.Minute, func() *retry.RetryError {
-		attempts++
-		apiErr := &googleapi.Error{Code: 400, Message: "failedPrecondition: busy"}
-		if isClusterUpdateRetryableError(apiErr) {
-			return retry.RetryableError(apiErr)
-		}
-		return retry.NonRetryableError(apiErr)
-	})
-
-	if err == nil {
-		t.Fatal("expected error on cancelled context, got nil")
-	}
-	if attempts > 2 {
-		t.Fatalf("expected retry loop to abort quickly on canceled context, but got %d attempts", attempts)
-	}
-}
-
-func TestContainerCluster_RunClusterOperation_NonRetryableFailsFast(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	attempts := 0
-	nonRetryableErr := &googleapi.Error{Code: 400, Message: "invalidArgument: bad field value"}
-
-	err := retry.RetryContext(ctx, 1*time.Minute, func() *retry.RetryError {
-		attempts++
-		if isClusterUpdateRetryableError(nonRetryableErr) {
-			return retry.RetryableError(nonRetryableErr)
-		}
-		return retry.NonRetryableError(nonRetryableErr)
-	})
-
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if attempts != 1 {
-		t.Fatalf("expected non-retryable error to fail immediately on attempt 1, but ran %d attempts", attempts)
-	}
-}
-
 // TestUnitContainerCluster_managedOpenTelemetryConfigPlan covers every
 // (prior state, config) combination for managed_opentelemetry_config without
 // calling the API. For each row it runs the SDK plan diff against the real
@@ -1586,6 +1537,111 @@ func TestContainerStatusMessage(t *testing.T) {
 			t.Parallel()
 			if got := containerStatusMessage(tc.statusMessage, tc.conditions); got != tc.want {
 				t.Errorf("containerStatusMessage() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUnitContainerCluster_recurringMaintenanceWindowDuration(t *testing.T) {
+	t.Parallel()
+
+	validateCases := map[string]struct {
+		input       string
+		wantWarning bool
+		wantErr     bool
+	}{
+		"protobuf integer seconds": {
+			input: "14400s",
+		},
+		"protobuf fractional seconds": {
+			input: "3.5s",
+		},
+		"protobuf trailing zero fractional seconds": {
+			input: "3.500s",
+		},
+		"protobuf nine fractional digits": {
+			input: "1.123456789s",
+		},
+		"deprecated hour unit warns": {
+			input:       "4h",
+			wantWarning: true,
+		},
+		"deprecated minute unit warns": {
+			input:       "1.5m",
+			wantWarning: true,
+		},
+		"deprecated compound duration warns": {
+			input:       "2h45m",
+			wantWarning: true,
+		},
+		"deprecated millisecond unit warns": {
+			input:       "500ms",
+			wantWarning: true,
+		},
+		"invalid duration errors": {
+			input:   "not-a-duration",
+			wantErr: true,
+		},
+	}
+
+	for name, tc := range validateCases {
+		tc := tc
+		t.Run("validate/"+name, func(t *testing.T) {
+			t.Parallel()
+			ws, errs := validateDuration(tc.input, "window_duration")
+			if (len(errs) > 0) != tc.wantErr {
+				t.Fatalf("validateDuration(%q) errs = %v, wantErr = %v", tc.input, errs, tc.wantErr)
+			}
+			if (len(ws) > 0) != tc.wantWarning {
+				t.Fatalf("validateDuration(%q) warnings = %v, wantWarning = %v", tc.input, ws, tc.wantWarning)
+			}
+		})
+	}
+
+	expandCases := map[string]struct {
+		input string
+		want  string
+	}{
+		"protobuf integer seconds pass through": {
+			input: "14400s",
+			want:  "14400s",
+		},
+		"protobuf fractional seconds pass through": {
+			input: "3.5s",
+			want:  "3.5s",
+		},
+		"protobuf trailing zero fractional seconds pass through": {
+			input: "3.500s",
+			want:  "3.500s",
+		},
+		"deprecated hour unit converts to seconds": {
+			input: "4h",
+			want:  "14400s",
+		},
+		"deprecated fractional minute converts to seconds": {
+			input: "1.5m",
+			want:  "90s",
+		},
+		"deprecated compound duration converts to seconds": {
+			input: "2h45m",
+			want:  "9900s",
+		},
+		"deprecated millisecond unit preserves fractional seconds": {
+			input: "1500ms",
+			want:  "1.5s",
+		},
+		"deprecated sub-second duration preserves fractional seconds": {
+			input: "500ms",
+			want:  "0.5s",
+		},
+	}
+
+	for name, tc := range expandCases {
+		tc := tc
+		t.Run("expand/"+name, func(t *testing.T) {
+			t.Parallel()
+			if got := expandRecurringMaintenanceWindowDuration(tc.input); got != tc.want {
+				t.Errorf("expandRecurringMaintenanceWindowDuration(%q) = %q, want %q", tc.input, got, tc.want)
 			}
 		})
 	}

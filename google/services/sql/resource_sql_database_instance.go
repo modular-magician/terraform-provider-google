@@ -139,6 +139,23 @@ var (
 		"settings.0.insights_config.0.enhanced_query_insights_enabled",
 	}
 
+	performanceCaptureConfigKeys = []string{
+		"settings.0.performance_capture_config.0.enabled",
+		"settings.0.performance_capture_config.0.probing_interval_seconds",
+		"settings.0.performance_capture_config.0.probe_threshold",
+		"settings.0.performance_capture_config.0.running_threads_threshold",
+		"settings.0.performance_capture_config.0.seconds_behind_source_threshold",
+		"settings.0.performance_capture_config.0.transaction_duration_threshold",
+		"settings.0.performance_capture_config.0.cpu_utilization_threshold_percent",
+		"settings.0.performance_capture_config.0.memory_usage_threshold_percent",
+		"settings.0.performance_capture_config.0.history_list_length_threshold_count",
+		"settings.0.performance_capture_config.0.semaphore_wait_threshold_count",
+		"settings.0.performance_capture_config.0.transaction_lock_wait_threshold_count",
+		"settings.0.performance_capture_config.0.transaction_kill_threshold_seconds",
+		"settings.0.performance_capture_config.0.transaction_kill_type",
+		"settings.0.performance_capture_config.0.transaction_kill_excluded_user_hosts",
+	}
+
 	sqlServerAuditConfigurationKeys = []string{
 		"settings.0.sql_server_audit_config.0.bucket",
 		"settings.0.sql_server_audit_config.0.retention_interval",
@@ -243,6 +260,7 @@ func ResourceSqlDatabaseInstance() *schema.Resource {
 			}),
 			customdiff.IfValueChange("instance_type", isReplicaPromoteRequested, checkPromoteConfigurationsAndUpdateDiff),
 			privateNetworkCustomizeDiff,
+			databaseVersionDowngradeCustomizeDiff,
 			pitrSupportDbCustomizeDiff,
 			nodeCountCustomDiff,
 			autoUpgradeEnabledCustomizeDiff,
@@ -934,6 +952,116 @@ API (for read pools, effective_availability_type may differ from availability_ty
 								},
 							},
 							Description: `Configuration of Query Insights.`,
+						},
+						"performance_capture_config": {
+							Type:     schema.TypeList,
+							Optional: true,
+							Computed: true,
+							MaxItems: 1,
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"enabled": {
+										Type:         schema.TypeBool,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `Enable or disable the Performance Capture.`,
+									},
+									"probing_interval_seconds": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The time interval in seconds between any two probes.`,
+									},
+									"probe_threshold": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum number of consecutive readings above threshold that triggers instance state capture.`,
+									},
+									"running_threads_threshold": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum number of server threads running to trigger the capture on primary.`,
+									},
+									"seconds_behind_source_threshold": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum number of seconds replica must be lagging behind primary to trigger capture on replica.`,
+									},
+									"transaction_duration_threshold": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The amount of time in seconds that a transaction needs to have been open before getting recorded.`,
+									},
+									"cpu_utilization_threshold_percent": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum percentage of CPU utilization that triggers the performance capture. Valid range is 10 to 99. 0 disables the check.`,
+									},
+									"memory_usage_threshold_percent": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum percentage of memory usage that triggers the performance capture. Valid range is 10 to 99. 0 disables the check.`,
+									},
+									"history_list_length_threshold_count": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum number of undo log entries in the history list length that triggers the performance capture. Valid range is 10000 to 10000000. 0 disables the check.`,
+									},
+									"semaphore_wait_threshold_count": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum number of semaphore waits that triggers the performance capture. Valid range is 10 to 10000. 0 disables the check.`,
+									},
+									"transaction_lock_wait_threshold_count": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The minimum number of transactions in lock wait state that triggers the performance capture. Valid range is 10 to 10000. 0 disables the check.`,
+									},
+									"transaction_kill_threshold_seconds": {
+										Type:         schema.TypeInt,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Description:  `The amount of time in seconds that a transaction needs to have been open before the watcher starts terminating it. Valid range is 60 to 604800. 0 disables termination.`,
+									},
+									"transaction_kill_type": {
+										Type:         schema.TypeString,
+										Optional:     true,
+										Computed:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										ValidateFunc: validation.StringInSlice([]string{"TRANSACTION_KILL_TYPE_UNSPECIFIED", "READ_ONLY_TRANSACTIONS", "ALL_TRANSACTIONS"}, false),
+										Description:  `Determines which transactions are allowed to be terminated when they exceed transaction_kill_threshold_seconds. Possible values are: "TRANSACTION_KILL_TYPE_UNSPECIFIED", "READ_ONLY_TRANSACTIONS", "ALL_TRANSACTIONS".`,
+									},
+									"transaction_kill_excluded_user_hosts": {
+										Type:         schema.TypeList,
+										Optional:     true,
+										AtLeastOneOf: performanceCaptureConfigKeys,
+										Elem:         &schema.Schema{Type: schema.TypeString},
+										Description:  `A list of users to exclude from transaction termination. Entries can be in the format 'user@host' or just 'user'.`,
+									},
+								},
+							},
+							Description: `Configuration of Performance Capture.`,
 						},
 						"entraid_config": {
 							Type:             schema.TypeList,
@@ -1706,6 +1834,59 @@ func privateNetworkCustomizeDiff(_ context.Context, d *schema.ResourceDiff, meta
 	return nil
 }
 
+// Makes database_version ForceNew when it moves to a lower version of the same engine. Cloud SQL
+// only supports in-place major version upgrades and rejects downgrades.
+func databaseVersionDowngradeCustomizeDiff(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if d.Id() == "" || !d.HasChange("database_version") {
+		return nil
+	}
+	// Blue-Green Deployment switchovers change database_version through their own validated path.
+	if v, ok := d.GetOk("blue_green_deployment"); ok {
+		if l := v.([]interface{}); len(l) > 0 && l[0] != nil {
+			return nil
+		}
+	}
+	oldVersion, newVersion := d.GetChange("database_version")
+	if isDatabaseVersionDowngrade(oldVersion.(string), newVersion.(string)) {
+		return d.ForceNew("database_version")
+	}
+	return nil
+}
+
+// Reports whether newVersion is a lower version of the same engine as oldVersion, e.g.
+// POSTGRES_18 -> POSTGRES_16 or MYSQL_8_0 -> MYSQL_5_7. Only the version components shared by both
+// values are compared, so MYSQL_8_0_35 -> MYSQL_8_0 is not a downgrade. SQL Server edition suffixes
+// are ignored.
+func isDatabaseVersionDowngrade(oldVersion, newVersion string) bool {
+	oldEngine, oldNums := parseDatabaseVersion(oldVersion)
+	newEngine, newNums := parseDatabaseVersion(newVersion)
+	if oldEngine == "" || oldEngine != newEngine {
+		return false
+	}
+	for i := 0; i < len(oldNums) && i < len(newNums); i++ {
+		if newNums[i] != oldNums[i] {
+			return newNums[i] < oldNums[i]
+		}
+	}
+	return false
+}
+
+func parseDatabaseVersion(version string) (string, []int) {
+	parts := strings.Split(version, "_")
+	var nums []int
+	for _, p := range parts[1:] {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			break
+		}
+		nums = append(nums, n)
+	}
+	if len(nums) == 0 {
+		return "", nil
+	}
+	return parts[0], nums
+}
+
 // Ensures auto_upgrade_enabled is never unset (in-place) if already set to true.
 func autoUpgradeEnabledCustomizeDiff(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
 	if !d.HasChange("settings.0.auto_upgrade_enabled") {
@@ -2104,6 +2285,7 @@ func expandSqlDatabaseInstanceSettings(configured []interface{}, databaseVersion
 		InsightsConfig:                expandInsightsConfig(_settings["insights_config"].([]interface{})),
 		PasswordValidationPolicy:      expandPasswordValidationPolicy(_settings["password_validation_policy"].([]interface{})),
 		ConnectionPoolConfig:          expandConnectionPoolConfig(_settings["connection_pool_config"].(*schema.Set).List()),
+		PerformanceCaptureConfig:      expandPerformanceCaptureConfig(_settings["performance_capture_config"].([]interface{})),
 		ReadPoolAutoScaleConfig:       expandReadPoolAutoScaleConfig(_settings["read_pool_auto_scale_config"].([]interface{})),
 	}
 
@@ -2490,6 +2672,31 @@ func expandInsightsConfig(configured []interface{}) *sqladmin.InsightsConfig {
 		// so Terraform can disable features (false) instead of leaving them as the
 		// server-side defaults when omitted.
 		ForceSendFields: []string{"EnhancedQueryInsightsEnabled"},
+	}
+}
+
+func expandPerformanceCaptureConfig(configured []interface{}) *sqladmin.PerformanceCaptureConfig {
+	if len(configured) == 0 || configured[0] == nil {
+		return nil
+	}
+
+	_performanceCaptureConfig := configured[0].(map[string]interface{})
+	return &sqladmin.PerformanceCaptureConfig{
+		Enabled:                           _performanceCaptureConfig["enabled"].(bool),
+		ProbingIntervalSeconds:            int64(_performanceCaptureConfig["probing_interval_seconds"].(int)),
+		ProbeThreshold:                    int64(_performanceCaptureConfig["probe_threshold"].(int)),
+		RunningThreadsThreshold:           int64(_performanceCaptureConfig["running_threads_threshold"].(int)),
+		SecondsBehindSourceThreshold:      int64(_performanceCaptureConfig["seconds_behind_source_threshold"].(int)),
+		TransactionDurationThreshold:      int64(_performanceCaptureConfig["transaction_duration_threshold"].(int)),
+		CpuUtilizationThresholdPercent:    int64(_performanceCaptureConfig["cpu_utilization_threshold_percent"].(int)),
+		MemoryUsageThresholdPercent:       int64(_performanceCaptureConfig["memory_usage_threshold_percent"].(int)),
+		HistoryListLengthThresholdCount:   int64(_performanceCaptureConfig["history_list_length_threshold_count"].(int)),
+		SemaphoreWaitThresholdCount:       int64(_performanceCaptureConfig["semaphore_wait_threshold_count"].(int)),
+		TransactionLockWaitThresholdCount: int64(_performanceCaptureConfig["transaction_lock_wait_threshold_count"].(int)),
+		TransactionKillThresholdSeconds:   int64(_performanceCaptureConfig["transaction_kill_threshold_seconds"].(int)),
+		TransactionKillType:               _performanceCaptureConfig["transaction_kill_type"].(string),
+		TransactionKillExcludedUserHosts:  tpgresource.ConvertStringArr(_performanceCaptureConfig["transaction_kill_excluded_user_hosts"].([]interface{})),
+		ForceSendFields:                   []string{"Enabled"},
 	}
 }
 
@@ -3534,6 +3741,10 @@ func flattenSettings(settings *sqladmin.Settings, iType string, d *schema.Resour
 		data["insights_config"] = flattenInsightsConfig(settings.InsightsConfig)
 	}
 
+	if settings.PerformanceCaptureConfig != nil {
+		data["performance_capture_config"] = flattenPerformanceCaptureConfig(settings.PerformanceCaptureConfig)
+	}
+
 	if settings.ReadPoolAutoScaleConfig != nil {
 		data["read_pool_auto_scale_config"] = flattenReadPoolAutoScaleConfig(settings.ReadPoolAutoScaleConfig)
 	} else {
@@ -3949,6 +4160,27 @@ func flattenInsightsConfig(insightsConfig *sqladmin.InsightsConfig) interface{} 
 		"record_client_address":           insightsConfig.RecordClientAddress,
 		"query_plans_per_minute":          insightsConfig.QueryPlansPerMinute,
 		"enhanced_query_insights_enabled": insightsConfig.EnhancedQueryInsightsEnabled,
+	}
+
+	return []map[string]interface{}{data}
+}
+
+func flattenPerformanceCaptureConfig(performanceCaptureConfig *sqladmin.PerformanceCaptureConfig) interface{} {
+	data := map[string]interface{}{
+		"enabled":                               performanceCaptureConfig.Enabled,
+		"probing_interval_seconds":              performanceCaptureConfig.ProbingIntervalSeconds,
+		"probe_threshold":                       performanceCaptureConfig.ProbeThreshold,
+		"running_threads_threshold":             performanceCaptureConfig.RunningThreadsThreshold,
+		"seconds_behind_source_threshold":       performanceCaptureConfig.SecondsBehindSourceThreshold,
+		"transaction_duration_threshold":        performanceCaptureConfig.TransactionDurationThreshold,
+		"cpu_utilization_threshold_percent":     performanceCaptureConfig.CpuUtilizationThresholdPercent,
+		"memory_usage_threshold_percent":        performanceCaptureConfig.MemoryUsageThresholdPercent,
+		"history_list_length_threshold_count":   performanceCaptureConfig.HistoryListLengthThresholdCount,
+		"semaphore_wait_threshold_count":        performanceCaptureConfig.SemaphoreWaitThresholdCount,
+		"transaction_lock_wait_threshold_count": performanceCaptureConfig.TransactionLockWaitThresholdCount,
+		"transaction_kill_threshold_seconds":    performanceCaptureConfig.TransactionKillThresholdSeconds,
+		"transaction_kill_type":                 performanceCaptureConfig.TransactionKillType,
+		"transaction_kill_excluded_user_hosts":  performanceCaptureConfig.TransactionKillExcludedUserHosts,
 	}
 
 	return []map[string]interface{}{data}

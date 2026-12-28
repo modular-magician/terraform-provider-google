@@ -38,6 +38,11 @@ func init() {
 		ListAndAction:  listAndActionComputeTargetHttpProxy,
 		DeleteFunction: testSweepComputeTargetHttpProxy,
 	}
+	// Add dependencies
+	s.Dependencies = []string{
+		"google_compute_global_forwarding_rule",
+		"google_compute_forwarding_rule",
+	}
 
 	// Register the sweeper
 	sweeper.AddTestSweepers(s)
@@ -131,11 +136,12 @@ func listAndActionComputeTargetHttpProxy(action sweeper.ResourceAction) error {
 		pageUrl := listUrl
 		for {
 			res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-				Config:    config,
-				Method:    "GET",
-				Project:   config.Project,
-				RawURL:    pageUrl,
-				UserAgent: config.UserAgent,
+				Config:     config,
+				Method:     "GET",
+				Project:    config.Project,
+				RawURL:     pageUrl,
+				UserAgent:  config.UserAgent,
+				ApiVersion: ComputeTargetHttpProxyApiVersion,
 			})
 			if err != nil {
 				log.Printf("[INFO][SWEEPER_LOG] Error in response from request %s: %s", pageUrl, err)
@@ -222,11 +228,12 @@ func deleteResourceComputeTargetHttpProxy(config *transport_tpg.Config, d *tpgre
 
 	// Don't wait on operations as we may have a lot to delete
 	_, err = transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "DELETE",
-		Project:   config.Project,
-		RawURL:    url,
-		UserAgent: config.UserAgent,
+		Config:     config,
+		Method:     "DELETE",
+		Project:    config.Project,
+		RawURL:     url,
+		UserAgent:  config.UserAgent,
+		ApiVersion: ComputeTargetHttpProxyApiVersion,
 	})
 	if err != nil {
 		log.Printf("[INFO][SWEEPER_LOG] Error deleting for url %s : %s", url, err)

@@ -296,18 +296,13 @@ func resourceServiceDirectoryEndpointCreate(d *schema.ResourceData, meta interfa
 	if err != nil {
 		return err
 	} else if v, ok := d.GetOkExists("metadata"); !tpgresource.IsEmptyValue(reflect.ValueOf(metadataProp)) && (ok || !reflect.DeepEqual(v, metadataProp)) {
-		obj["metadata"] = metadataProp
+		obj["annotations"] = metadataProp
 	}
 	networkProp, err := expandServiceDirectoryEndpointNetwork(d.Get("network"), d, config)
 	if err != nil {
 		return err
 	} else if v, ok := d.GetOkExists("network"); !tpgresource.IsEmptyValue(reflect.ValueOf(networkProp)) && (ok || !reflect.DeepEqual(v, networkProp)) {
 		obj["network"] = networkProp
-	}
-
-	obj, err = resourceServiceDirectoryEndpointEncoder(d, meta, obj)
-	if err != nil {
-		return err
 	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"{{service}}/endpoints?endpointId={{endpoint_id}}")
@@ -390,18 +385,6 @@ func resourceServiceDirectoryEndpointRead(d *schema.ResourceData, meta interface
 
 	log.Printf("[DEBUG] Finished reading ServiceDirectoryEndpoint %q: %#v", d.Id(), res)
 
-	res, err = resourceServiceDirectoryEndpointDecoder(d, meta, res)
-	if err != nil {
-		return err
-	}
-
-	if res == nil {
-		// Decoding the object has resulted in it being gone. It may be marked deleted
-		log.Printf("[DEBUG] Removing ServiceDirectoryEndpoint because it no longer exists.")
-		d.SetId("")
-		return nil
-	}
-
 	// Explicitly set virtual fields to default values if unset
 	if _, ok := d.GetOkExists("deletion_policy"); !ok {
 		//prioritize config's value if present
@@ -463,12 +446,7 @@ func resourceServiceDirectoryEndpointUpdate(d *schema.ResourceData, meta interfa
 	if err != nil {
 		return err
 	} else if v, ok := d.GetOkExists("metadata"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, metadataProp)) {
-		obj["metadata"] = metadataProp
-	}
-
-	obj, err = resourceServiceDirectoryEndpointEncoder(d, meta, obj)
-	if err != nil {
-		return err
+		obj["annotations"] = metadataProp
 	}
 
 	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(Product, config)+"{{name}}")
@@ -478,7 +456,6 @@ func resourceServiceDirectoryEndpointUpdate(d *schema.ResourceData, meta interfa
 
 	log.Printf("[DEBUG] Updating Endpoint %q: %#v", d.Id(), obj)
 	headers := make(http.Header)
-
 	updateMask := []string{}
 
 	if d.HasChange("address") {
@@ -492,7 +469,6 @@ func resourceServiceDirectoryEndpointUpdate(d *schema.ResourceData, meta interfa
 	if d.HasChange("metadata") {
 		updateMask = append(updateMask, "annotations")
 	}
-
 	// updateMask is a URL parameter but not present in the schema, so ReplaceVars
 	// won't set it
 	url, err = transport_tpg.AddQueryParams(url, map[string]string{"updateMask": strings.Join(updateMask, ",")})
@@ -505,21 +481,25 @@ func resourceServiceDirectoryEndpointUpdate(d *schema.ResourceData, meta interfa
 		billingProject = bp
 	}
 
-	res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "PATCH",
-		Project:   billingProject,
-		RawURL:    url,
-		UserAgent: userAgent,
-		Body:      obj,
-		Timeout:   d.Timeout(schema.TimeoutUpdate),
-		Headers:   headers,
-	})
+	// if updateMask is empty we are not updating anything so skip the post
+	if len(updateMask) > 0 {
+		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
+			Config:    config,
+			Method:    "PATCH",
+			Project:   billingProject,
+			RawURL:    url,
+			UserAgent: userAgent,
+			Body:      obj,
+			Timeout:   d.Timeout(schema.TimeoutUpdate),
+			Headers:   headers,
+		})
 
-	if err != nil {
-		return fmt.Errorf("Error updating Endpoint %q: %s", d.Id(), err)
-	} else {
-		log.Printf("[DEBUG] Finished updating Endpoint %q: %#v", d.Id(), res)
+		if err != nil {
+			return fmt.Errorf("Error updating Endpoint %q: %s", d.Id(), err)
+		} else {
+			log.Printf("[DEBUG] Finished updating Endpoint %q: %#v", d.Id(), res)
+		}
+
 	}
 
 	return resourceServiceDirectoryEndpointRead(d, meta)
@@ -688,34 +668,8 @@ func expandServiceDirectoryEndpointNetwork(v interface{}, d tpgresource.Terrafor
 	return v, nil
 }
 
-func resourceServiceDirectoryEndpointEncoder(d *schema.ResourceData, meta interface{}, obj map[string]interface{}) (map[string]interface{}, error) {
-
-	if obj["metadata"] == nil {
-		return obj, nil
-	}
-
-	obj["annotations"] = obj["metadata"].(map[string]string)
-	delete(obj, "metadata")
-
-	return obj, nil
-}
-
-func resourceServiceDirectoryEndpointDecoder(d *schema.ResourceData, meta interface{}, res map[string]interface{}) (map[string]interface{}, error) {
-	if _, ok := res["annotations"]; ok {
-		res["metadata"] = res["annotations"].(map[string]interface{})
-		delete(res, "annotations")
-	}
-	return res, nil
-}
 func resourceServiceDirectoryEndpointPostCreateSetComputedFields(d *schema.ResourceData, meta interface{}, res map[string]interface{}) error {
 	config := meta.(*transport_tpg.Config)
-	res, err := resourceServiceDirectoryEndpointDecoder(d, meta, res)
-	if err != nil {
-		return fmt.Errorf("decoding response: %w", err)
-	}
-	if res == nil {
-		return fmt.Errorf("decoding response, could not find object")
-	}
 	if err := d.Set("name", flattenServiceDirectoryEndpointName(res["name"], d, config)); err != nil {
 		return fmt.Errorf(`Error setting computed identity field "name": %s`, err)
 	}
@@ -734,7 +688,7 @@ func ResourceServiceDirectoryEndpointFlatten(d *schema.ResourceData, meta interf
 	if err = d.Set("port", flattenServiceDirectoryEndpointPort(res["port"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Endpoint: %s", err)
 	}
-	if err = d.Set("metadata", flattenServiceDirectoryEndpointMetadata(res["metadata"], d, config)); err != nil {
+	if err = d.Set("metadata", flattenServiceDirectoryEndpointMetadata(res["annotations"], d, config)); err != nil {
 		return fmt.Errorf("Error reading Endpoint: %s", err)
 	}
 	if err = d.Set("network", flattenServiceDirectoryEndpointNetwork(res["network"], d, config)); err != nil {

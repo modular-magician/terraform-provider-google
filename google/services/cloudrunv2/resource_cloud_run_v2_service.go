@@ -1936,6 +1936,18 @@ func resourceCloudRunV2ServiceRead(d *schema.ResourceData, meta interface{}) err
 
 	log.Printf("[DEBUG] Finished reading CloudRunV2Service %q: %#v", d.Id(), res)
 
+	res, err = resourceCloudRunV2ServiceDecoder(d, meta, res)
+	if err != nil {
+		return err
+	}
+
+	if res == nil {
+		// Decoding the object has resulted in it being gone. It may be marked deleted
+		log.Printf("[DEBUG] Removing CloudRunV2Service because it no longer exists.")
+		d.SetId("")
+		return nil
+	}
+
 	// Explicitly set virtual fields to default values if unset
 	if _, ok := d.GetOkExists("deletion_protection"); !ok {
 		if err := d.Set("deletion_protection", true); err != nil {
@@ -3496,7 +3508,7 @@ func flattenCloudRunV2ServiceTemplateContainersBuildInfo(v interface{}, d *schem
 	transformed["function_target"] =
 		flattenCloudRunV2ServiceTemplateContainersBuildInfoFunctionTarget(original["functionTarget"], d, config)
 	transformed["source_location"] =
-		flattenCloudRunV2ServiceTemplateContainersBuildInfoSourceLocation(original["source_location"], d, config)
+		flattenCloudRunV2ServiceTemplateContainersBuildInfoSourceLocation(original["sourceLocation"], d, config)
 	return []interface{}{transformed}
 }
 func flattenCloudRunV2ServiceTemplateContainersBuildInfoFunctionTarget(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
@@ -5825,7 +5837,7 @@ func expandCloudRunV2ServiceTemplateContainersBuildInfo(v interface{}, d tpgreso
 	if err != nil {
 		return nil, err
 	} else if val := reflect.ValueOf(transformedSourceLocation); val.IsValid() && !tpgresource.IsEmptyValue(val) {
-		transformed["source_location"] = transformedSourceLocation
+		transformed["sourceLocation"] = transformedSourceLocation
 	}
 
 	return transformed, nil
@@ -6709,6 +6721,10 @@ func expandCloudRunV2ServiceEffectiveAnnotations(v interface{}, d tpgresource.Te
 		m[k] = val.(string)
 	}
 	return m, nil
+}
+
+func resourceCloudRunV2ServiceDecoder(d *schema.ResourceData, meta interface{}, res map[string]interface{}) (map[string]interface{}, error) {
+	return res, nil
 }
 
 func ResourceCloudRunV2ServiceFlatten(d *schema.ResourceData, meta interface{}, res map[string]interface{}, config *transport_tpg.Config, project string, userAgent string, billingProject string, url string, headers http.Header) error {

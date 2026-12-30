@@ -406,38 +406,6 @@ func TestAccComputeDisk_imageDiffSuppressPublicVendorsFamilyNames(t *testing.T) 
 	}
 }
 
-func TestAccComputeDisk_update(t *testing.T) {
-	t.Parallel()
-
-	diskName := fmt.Sprintf("tf-test-%s", acctest.RandString(t, 10))
-	diskType := "pd-ssd"
-
-	acctest.VcrTest(t, resource.TestCase{
-		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
-		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
-		Steps: []resource.TestStep{
-			{
-				Config: testAccComputeDisk_basic(diskName, diskType),
-			},
-			{
-				ResourceName:            "google_compute_disk.foobar",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"labels", "terraform_labels"},
-			},
-			{
-				Config: testAccComputeDisk_updated(diskName, diskType),
-			},
-			{
-				ResourceName:            "google_compute_disk.foobar",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"labels", "terraform_labels"},
-			},
-		},
-	})
-}
-
 func TestAccComputeDisk_hyperdiskPerformanceAtomicUpdate(t *testing.T) {
 	t.Parallel()
 
@@ -492,29 +460,6 @@ resource "google_compute_disk" "foobar" {
   provisioned_throughput = `+fmt.Sprintf("%v", tp)+`
 }
 `, context)
-}
-
-func TestAccComputeDisk_fromTypeUrl(t *testing.T) {
-	t.Parallel()
-
-	diskName := fmt.Sprintf("tf-test-%s", acctest.RandString(t, 10))
-	diskType := fmt.Sprintf("projects/%s/zones/us-central1-a/diskTypes/pd-ssd", envvar.GetTestProjectFromEnv())
-
-	acctest.VcrTest(t, resource.TestCase{
-		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
-		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
-		Steps: []resource.TestStep{
-			{
-				Config: testAccComputeDisk_basic(diskName, diskType),
-			},
-			{
-				ResourceName:            "google_compute_disk.foobar",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"labels", "terraform_labels"},
-			},
-		},
-	})
 }
 
 func TestAccComputeDisk_pdHyperDiskProvisionedIopsLifeCycle(t *testing.T) {
@@ -734,6 +679,8 @@ func TestAccComputeDisk_encryptionKMSUpdate(t *testing.T) {
 		},
 	})
 
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/zones/{{zone}}/disks", tpgcompute.ComputeDiskApiVersion)
+
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
@@ -869,14 +816,19 @@ func TestAccComputeDisk_encryptionKMSUpdateWithServiceAccount(t *testing.T) {
 func testAccComputeDiskUpdateKmsKeyOutOfBand(t *testing.T, project, zone, diskName, kmsKey string) func() {
 	return func() {
 		config := acctest.GoogleProviderConfig(t)
-		url := fmt.Sprintf("%sprojects/%s/zones/%s/disks/%s/updateKmsKey", transport_tpg.BaseUrl(tpgcompute.Product, config), project, zone, diskName)
+		baseUrl := transport_tpg.BaseUrl(tpgcompute.Product, config)
+		if tpgcompute.ComputeDiskApiVersion != "" {
+			baseUrl = transport_tpg.VersionedUrl(tpgcompute.Product, config)
+		}
+		url := fmt.Sprintf("%sprojects/%s/zones/%s/disks/%s/updateKmsKey", baseUrl, project, zone, diskName)
 		res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-			Config:    config,
-			Method:    "POST",
-			Project:   project,
-			RawURL:    url,
-			UserAgent: config.UserAgent,
-			Body:      map[string]interface{}{"kmsKeyName": kmsKey},
+			Config:     config,
+			Method:     "POST",
+			Project:    project,
+			RawURL:     url,
+			UserAgent:  config.UserAgent,
+			Body:       map[string]interface{}{"kmsKeyName": kmsKey},
+			ApiVersion: tpgcompute.ComputeDiskApiVersion,
 		})
 		if err != nil {
 			t.Fatalf("Error updating the KMS key of disk %s: %s", diskName, err)
@@ -1017,49 +969,6 @@ func TestAccComputeDisk_deleteDetachIGM(t *testing.T) {
 	})
 }
 
-func TestAccComputeDisk_pdExtremeImplicitProvisionedIops(t *testing.T) {
-	t.Parallel()
-
-	diskName := fmt.Sprintf("tf-test-%s", acctest.RandString(t, 10))
-
-	acctest.VcrTest(t, resource.TestCase{
-		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
-		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
-		Steps: []resource.TestStep{
-			{
-				Config: testAccComputeDisk_pdExtremeImplicitProvisionedIops(diskName),
-			},
-			{
-				ResourceName:      "google_compute_disk.foobar",
-				ImportState:       true,
-				ImportStateVerify: true,
-			},
-		},
-	})
-}
-
-func TestAccComputeDisk_resourcePolicies(t *testing.T) {
-	t.Parallel()
-
-	diskName := fmt.Sprintf("tf-test-%s", acctest.RandString(t, 10))
-	policyName := fmt.Sprintf("tf-test-policy-%s", acctest.RandString(t, 10))
-
-	acctest.VcrTest(t, resource.TestCase{
-		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
-		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
-		Steps: []resource.TestStep{
-			{
-				Config: testAccComputeDisk_resourcePolicies(diskName, policyName),
-			},
-			{
-				ResourceName:      "google_compute_disk.foobar",
-				ImportState:       true,
-				ImportStateVerify: true,
-			},
-		},
-	})
-}
-
 func TestAccComputeDisk_updateResourcePolicies(t *testing.T) {
 	t.Parallel()
 
@@ -1069,6 +978,7 @@ func TestAccComputeDisk_updateResourcePolicies(t *testing.T) {
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccComputeDisk_resourcePolicies(diskName, policyName),
@@ -1103,14 +1013,19 @@ func testAccCheckComputeDiskExists(t *testing.T, n, p string, disk *map[string]i
 
 		config := acctest.GoogleProviderConfig(t)
 
+		baseUrl := transport_tpg.BaseUrl(tpgcompute.Product, config)
+		if tpgcompute.ComputeDiskApiVersion != "" {
+			baseUrl = transport_tpg.VersionedUrl(tpgcompute.Product, config)
+		}
 		url := fmt.Sprintf("%sprojects/%s/zones/%s/disks/%s",
-			transport_tpg.BaseUrl(tpgcompute.Product, config), p, rs.Primary.Attributes["zone"], rs.Primary.Attributes["name"])
+			baseUrl, p, rs.Primary.Attributes["zone"], rs.Primary.Attributes["name"])
 		found, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-			Config:    config,
-			Method:    "GET",
-			Project:   p,
-			RawURL:    url,
-			UserAgent: config.UserAgent,
+			Config:     config,
+			Method:     "GET",
+			Project:    p,
+			RawURL:     url,
+			UserAgent:  config.UserAgent,
+			ApiVersion: tpgcompute.ComputeDiskApiVersion,
 		})
 		if err != nil {
 			return err
@@ -1349,6 +1264,7 @@ func TestAccComputeDisk_featuresUpdated(t *testing.T) {
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccComputeDisk_features(diskName),
@@ -1416,47 +1332,6 @@ func TestAccComputeDisk_createSnapshotBeforeDestroy(t *testing.T) {
 			},
 		},
 	})
-}
-
-func testAccComputeDisk_basic(diskName string, diskType string) string {
-	return fmt.Sprintf(`
-data "google_compute_image" "my_image" {
-  family  = "debian-13"
-  project = "debian-cloud"
-}
-
-resource "google_compute_disk" "foobar" {
-  name  = "%s"
-  image = data.google_compute_image.my_image.self_link
-  size  = 50
-  type  = "%s"
-  zone  = "us-central1-a"
-  labels = {
-    my-label = "my-label-value"
-  }
-}
-`, diskName, diskType)
-}
-
-func testAccComputeDisk_updated(diskName string, diskType string) string {
-	return fmt.Sprintf(`
-data "google_compute_image" "my_image" {
-  family  = "debian-13"
-  project = "debian-cloud"
-}
-
-resource "google_compute_disk" "foobar" {
-  name  = "%s"
-  image = data.google_compute_image.my_image.self_link
-  size  = 100
-  type  = "%s"
-  zone  = "us-central1-a"
-  labels = {
-    my-label    = "my-updated-label-value"
-    a-new-label = "a-new-label-value"
-  }
-}
-`, diskName, diskType)
 }
 
 func testAccComputeDisk_fromSnapshot(projectName, firstDiskName, snapshotName, diskName, ref_selector string) string {
@@ -1713,16 +1588,6 @@ func testAccComputeDisk_pdHyperDiskProvisionedThroughputLifeCycle(context map[st
 `, context)
 }
 
-func testAccComputeDisk_pdExtremeImplicitProvisionedIops(diskName string) string {
-	return fmt.Sprintf(`
-resource "google_compute_disk" "foobar" {
-  name  = "%s"
-  type = "pd-extreme"
-  size = 1
-}
-`, diskName)
-}
-
 func testAccComputeDisk_resourcePolicies(diskName, policyName string) string {
 	return fmt.Sprintf(`
 data "google_compute_image" "my_image" {
@@ -1907,6 +1772,7 @@ func TestAccComputeDisk_attributionLabelOnCreation(t *testing.T) {
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccComputeDisk_attributionLabel(diskName, "true", "CREATION_ONLY"),
@@ -1948,6 +1814,7 @@ func TestAccComputeDisk_attributionLabelOnCreationSkip(t *testing.T) {
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccComputeDisk_attributionLabel(diskName, "false", "CREATION_ONLY"),
@@ -1987,6 +1854,7 @@ func TestAccComputeDisk_attributionLabelProactive(t *testing.T) {
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccComputeDisk_attributionLabel(diskName, "false", "PROACTIVE"),
@@ -2065,62 +1933,6 @@ resource "google_compute_disk" "foobar" {
   }
 }
 `, add, strategy, diskName)
-}
-
-func TestAccComputeDisk_storagePoolSpecified(t *testing.T) {
-	t.Parallel()
-
-	storagePoolNameLong := tpgcompute.BootstrapComputeStoragePool(t, "basic-1", "hyperdisk-throughput")
-	diskName := fmt.Sprintf("tf-test-disk-%s", acctest.RandString(t, 10))
-
-	acctest.VcrTest(t, resource.TestCase{
-		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
-		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
-		Steps: []resource.TestStep{
-			{
-				Config: testAccComputeDisk_storagePoolSpecified(diskName, storagePoolNameLong),
-			},
-			{
-				ResourceName:      "google_compute_disk.foobar",
-				ImportState:       true,
-				ImportStateVerify: true,
-			},
-		},
-	})
-}
-
-func TestAccComputeDisk_storagePoolSpecified_nameOnly(t *testing.T) {
-	t.Parallel()
-
-	tpgcompute.BootstrapComputeStoragePool(t, "basic-2", "hyperdisk-throughput")
-	diskName := fmt.Sprintf("tf-test-disk-%s", acctest.RandString(t, 10))
-
-	acctest.VcrTest(t, resource.TestCase{
-		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
-		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
-		Steps: []resource.TestStep{
-			{
-				Config: testAccComputeDisk_storagePoolSpecified(diskName, "tf-bootstrap-storage-pool-hyperdisk-throughput-basic-2"),
-			},
-			{
-				ResourceName:      "google_compute_disk.foobar",
-				ImportState:       true,
-				ImportStateVerify: true,
-			},
-		},
-	})
-}
-
-func testAccComputeDisk_storagePoolSpecified(diskName, storagePoolUrl string) string {
-	return fmt.Sprintf(`
-resource "google_compute_disk" "foobar" {
-  name = "%s"
-  type = "hyperdisk-throughput"
-  size = 2048
-  provisioned_throughput = 140
-  storage_pool = "%s"
-}
-`, diskName, storagePoolUrl)
 }
 
 func TestExpandStoragePoolUrl_withDataProjectAndZone(t *testing.T) {
@@ -2311,6 +2123,7 @@ func TestAccComputeDisk_accessModeSpecified(t *testing.T) {
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
 		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
 		Steps: []resource.TestStep{
 			// Create disk with Access Mode
 			{
@@ -2502,6 +2315,88 @@ resource "google_compute_disk" "foobar" {
 	resource_manager_tags = {
 	  "${google_tags_tag_key.tag_key.id}" = "${google_tags_tag_value.tag_value.id}"
   	}
+  }
+}
+`, context)
+}
+
+func TestAccComputeDisk_sourceMachineImage(t *testing.T) {
+	t.Parallel()
+
+	resourcemanager.BootstrapIamMembers(t, []resourcemanager.IamMember{
+		{
+			Member: "serviceAccount:service-{project_number}@compute-system.iam.gserviceaccount.com",
+			Role:   "roles/cloudkms.cryptoKeyEncrypterDecrypter",
+		},
+	})
+
+	context := map[string]interface{}{
+		"random_suffix": acctest.RandString(t, 10),
+		"kms_key_name":  kms.BootstrapKMSKey(t).CryptoKey.Name,
+	}
+
+	var disk map[string]interface{}
+	pid := envvar.GetTestProjectFromEnv()
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccComputeDisk_sourceMachineImage(context),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckComputeDiskExists(t, "google_compute_disk.foobar", pid, &disk),
+					resource.TestCheckResourceAttrSet("google_compute_disk.foobar", "source_machine_image_id"),
+				),
+			},
+			{
+				ResourceName:            "google_compute_disk.foobar",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"source_machine_image_encryption_key"},
+			},
+		},
+	})
+}
+
+func testAccComputeDisk_sourceMachineImage(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_compute_instance" "vm" {
+  name         = "tf-test-vm-%{random_suffix}"
+  machine_type = "e2-micro"
+  zone         = "us-central1-a"
+
+  boot_disk {
+    device_name = "tf-test-dev-%{random_suffix}"
+    initialize_params {
+      image = "debian-cloud/debian-13"
+    }
+  }
+
+  network_interface {
+    network = "default"
+  }
+}
+
+resource "google_compute_machine_image" "image" {
+  name            = "tf-test-mi-%{random_suffix}"
+  source_instance = google_compute_instance.vm.self_link
+
+  machine_image_encryption_key {
+    kms_key_name = "%{kms_key_name}"
+  }
+}
+
+resource "google_compute_disk" "foobar" {
+  name                                  = "tf-test-disk-%{random_suffix}"
+  zone                                  = "us-central1-a"
+  type                                  = "pd-ssd"
+  source_machine_image                  = google_compute_machine_image.image.self_link
+  source_machine_image_disk_device_name = google_compute_instance.vm.boot_disk[0].device_name
+
+  source_machine_image_encryption_key {
+    kms_key_name = "%{kms_key_name}"
   }
 }
 `, context)

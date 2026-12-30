@@ -330,6 +330,15 @@ zone. The value of this field contains the network to peer with.`,
 This should be formatted like 'projects/{project}/global/networks/{network}' or
 'https://www.googleapis.com/compute/v1/projects/{project}/global/networks/{network}'`,
 									},
+									"deactivate_time": {
+										Type:     schema.TypeString,
+										Computed: true,
+										Description: `The time at which the zone was deactivated, in RFC 3339 date-time
+format. An empty string indicates that the peering connection is
+active. The producer network can deactivate a zone. The zone is
+automatically deactivated if the producer network that the zone
+targeted is deleted.`,
+									},
 								},
 							},
 						},
@@ -380,6 +389,50 @@ blocks in an update and then apply another update adding all of them back simult
 								var buf bytes.Buffer
 								schema.SerializeResourceForHash(&buf, raw, dnsManagedZonePrivateVisibilityConfigNetworksSchema())
 								return tpgresource.Hashcode(buf.String())
+							},
+						},
+					},
+				},
+			},
+			"reverse_lookup": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				ForceNew: true,
+				Description: `Specifies if this is a managed reverse lookup zone. If true, Cloud DNS will resolve reverse
+lookup queries using automatically configured records for VPC resources. This only applies
+to networks listed under 'private_visibility_config'.`,
+			},
+			"service_directory_config": {
+				Type:        schema.TypeList,
+				Optional:    true,
+				ForceNew:    true,
+				Description: `The presence of this field indicates that this zone is backed by Service Directory. The value of this field contains information related to the namespace associated with the zone.`,
+				MaxItems:    1,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"namespace": {
+							Type:        schema.TypeList,
+							Required:    true,
+							Description: `The namespace associated with the zone.`,
+							MaxItems:    1,
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"namespace_url": {
+										Type:     schema.TypeString,
+										Required: true,
+										Description: `The fully qualified or partial URL of the service directory namespace that should be
+associated with the zone. This should be formatted like
+'https://servicedirectory.googleapis.com/v1/projects/{project}/locations/{location}/namespaces/{namespace_id}'
+or simply 'projects/{project}/locations/{location}/namespaces/{namespace_id}'
+Ignored for 'public' visibility zones.`,
+									},
+									"deletion_time": {
+										Type:     schema.TypeString,
+										Computed: true,
+										Description: `The time that the namespace backing this zone was deleted; an empty
+string if it still exists. This is in RFC3339 text format.`,
+									},
+								},
 							},
 						},
 					},
@@ -561,6 +614,18 @@ func resourceDNSManagedZoneCreate(d *schema.ResourceData, meta interface{}) erro
 		return err
 	} else if v, ok := d.GetOkExists("peering_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(peeringConfigProp)) && (ok || !reflect.DeepEqual(v, peeringConfigProp)) {
 		obj["peeringConfig"] = peeringConfigProp
+	}
+	reverseLookupProp, err := expandDNSManagedZoneReverseLookup(d.Get("reverse_lookup"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("reverse_lookup"); !tpgresource.IsEmptyValue(reflect.ValueOf(reverseLookupProp)) && (ok || !reflect.DeepEqual(v, reverseLookupProp)) {
+		obj["reverseLookupConfig"] = reverseLookupProp
+	}
+	serviceDirectoryConfigProp, err := expandDNSManagedZoneServiceDirectoryConfig(d.Get("service_directory_config"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("service_directory_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(serviceDirectoryConfigProp)) && (ok || !reflect.DeepEqual(v, serviceDirectoryConfigProp)) {
+		obj["serviceDirectoryConfig"] = serviceDirectoryConfigProp
 	}
 	cloudLoggingConfigProp, err := expandDNSManagedZoneCloudLoggingConfig(d.Get("cloud_logging_config"), d, config)
 	if err != nil {
@@ -816,6 +881,18 @@ func resourceDNSManagedZoneUpdate(d *schema.ResourceData, meta interface{}) erro
 		return err
 	} else if v, ok := d.GetOkExists("peering_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, peeringConfigProp)) {
 		obj["peeringConfig"] = peeringConfigProp
+	}
+	reverseLookupProp, err := expandDNSManagedZoneReverseLookup(d.Get("reverse_lookup"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("reverse_lookup"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, reverseLookupProp)) {
+		obj["reverseLookupConfig"] = reverseLookupProp
+	}
+	serviceDirectoryConfigProp, err := expandDNSManagedZoneServiceDirectoryConfig(d.Get("service_directory_config"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("service_directory_config"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, serviceDirectoryConfigProp)) {
+		obj["serviceDirectoryConfig"] = serviceDirectoryConfigProp
 	}
 	cloudLoggingConfigProp, err := expandDNSManagedZoneCloudLoggingConfig(d.Get("cloud_logging_config"), d, config)
 	if err != nil {
@@ -1340,9 +1417,62 @@ func flattenDNSManagedZonePeeringConfigTargetNetwork(v interface{}, d *schema.Re
 	transformed := make(map[string]interface{})
 	transformed["network_url"] =
 		flattenDNSManagedZonePeeringConfigTargetNetworkNetworkUrl(original["networkUrl"], d, config)
+	transformed["deactivate_time"] =
+		flattenDNSManagedZonePeeringConfigTargetNetworkDeactivateTime(original["deactivateTime"], d, config)
 	return []interface{}{transformed}
 }
 func flattenDNSManagedZonePeeringConfigTargetNetworkNetworkUrl(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDNSManagedZonePeeringConfigTargetNetworkDeactivateTime(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenDNSManagedZoneReverseLookup(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v != nil
+}
+
+func flattenDNSManagedZoneServiceDirectoryConfig(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["namespace"] =
+		flattenDNSManagedZoneServiceDirectoryConfigNamespace(original["namespace"], d, config)
+	return []interface{}{transformed}
+}
+func flattenDNSManagedZoneServiceDirectoryConfigNamespace(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["namespace_url"] =
+		flattenDNSManagedZoneServiceDirectoryConfigNamespaceNamespaceUrl(original["namespaceUrl"], d, config)
+	transformed["deletion_time"] =
+		flattenDNSManagedZoneServiceDirectoryConfigNamespaceDeletionTime(original["deletionTime"], d, config)
+	return []interface{}{transformed}
+}
+func flattenDNSManagedZoneServiceDirectoryConfigNamespaceNamespaceUrl(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return v
+	}
+	relative, err := tpgresource.GetRelativePath(v.(string))
+	if err != nil {
+		return v
+	}
+	return relative
+}
+
+func flattenDNSManagedZoneServiceDirectoryConfigNamespaceDeletionTime(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	return v
 }
 
@@ -1769,6 +1899,13 @@ func expandDNSManagedZonePeeringConfigTargetNetwork(v interface{}, d tpgresource
 		transformed["networkUrl"] = transformedNetworkUrl
 	}
 
+	transformedDeactivateTime, err := expandDNSManagedZonePeeringConfigTargetNetworkDeactivateTime(original["deactivate_time"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedDeactivateTime); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["deactivateTime"] = transformedDeactivateTime
+	}
+
 	return transformed, nil
 }
 
@@ -1783,6 +1920,88 @@ func expandDNSManagedZonePeeringConfigTargetNetworkNetworkUrl(v interface{}, d t
 		return "", err
 	}
 	return tpgresource.ConvertSelfLinkToV1(url), nil
+}
+
+func expandDNSManagedZonePeeringConfigTargetNetworkDeactivateTime(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandDNSManagedZoneReverseLookup(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil || !v.(bool) {
+		return nil, nil
+	}
+
+	return struct{}{}, nil
+}
+
+func expandDNSManagedZoneServiceDirectoryConfig(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedNamespace, err := expandDNSManagedZoneServiceDirectoryConfigNamespace(original["namespace"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedNamespace); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["namespace"] = transformedNamespace
+	}
+
+	return transformed, nil
+}
+
+func expandDNSManagedZoneServiceDirectoryConfigNamespace(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedNamespaceUrl, err := expandDNSManagedZoneServiceDirectoryConfigNamespaceNamespaceUrl(original["namespace_url"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedNamespaceUrl); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["namespaceUrl"] = transformedNamespaceUrl
+	}
+
+	transformedDeletionTime, err := expandDNSManagedZoneServiceDirectoryConfigNamespaceDeletionTime(original["deletion_time"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedDeletionTime); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["deletionTime"] = transformedDeletionTime
+	}
+
+	return transformed, nil
+}
+
+func expandDNSManagedZoneServiceDirectoryConfigNamespaceNamespaceUrl(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil || v.(string) == "" {
+		return "", nil
+	} else if strings.HasPrefix(v.(string), "https://") {
+		return v, nil
+	}
+	url, err := tpgresource.ReplaceVars(d, config, transport_tpg.BaseUrl(registry.GetProduct("servicedirectory"), config)+v.(string))
+	if err != nil {
+		return "", err
+	}
+
+	// v1 is the only version in use, replace the first occurrence of v1beta with v1 in the URL
+	return strings.Replace(url, "/v1beta1/", "/v1/", 1), nil
+}
+
+func expandDNSManagedZoneServiceDirectoryConfigNamespaceDeletionTime(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
 }
 
 func expandDNSManagedZoneCloudLoggingConfig(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
@@ -1873,6 +2092,12 @@ func ResourceDNSManagedZoneFlatten(d *schema.ResourceData, meta interface{}, res
 		return fmt.Errorf("Error reading ManagedZone: %s", err)
 	}
 	if err = d.Set("peering_config", flattenDNSManagedZonePeeringConfig(res["peeringConfig"], d, config)); err != nil {
+		return fmt.Errorf("Error reading ManagedZone: %s", err)
+	}
+	if err = d.Set("reverse_lookup", flattenDNSManagedZoneReverseLookup(res["reverseLookupConfig"], d, config)); err != nil {
+		return fmt.Errorf("Error reading ManagedZone: %s", err)
+	}
+	if err = d.Set("service_directory_config", flattenDNSManagedZoneServiceDirectoryConfig(res["serviceDirectoryConfig"], d, config)); err != nil {
 		return fmt.Errorf("Error reading ManagedZone: %s", err)
 	}
 	if err = d.Set("cloud_logging_config", flattenDNSManagedZoneCloudLoggingConfig(res["cloudLoggingConfig"], d, config)); err != nil {

@@ -13,7 +13,8 @@ fields:
     - api_field: downloadBytes
     - field: effective_labels
       provider_only: true
-    - api_field: kmsKeyName
+    - api_field: kmsKey
+      field: kms_key_name
     - api_field: labels
     - field: location
       provider_only: true

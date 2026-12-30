@@ -498,6 +498,25 @@ This field follows Kubernetes annotations' namespacing, limits, and rules.`,
 										Optional:    true,
 										Description: `Container's working directory. If not specified, the container runtime's default will be used, which might be configured in the container image.`,
 									},
+									"build_info": {
+										Type:        schema.TypeList,
+										Computed:    true,
+										Description: `The build info of the container image.`,
+										Elem: &schema.Resource{
+											Schema: map[string]*schema.Schema{
+												"function_target": {
+													Type:        schema.TypeString,
+													Computed:    true,
+													Description: `Entry point of the function when the image is a Cloud Run function.`,
+												},
+												"source_location": {
+													Type:        schema.TypeString,
+													Computed:    true,
+													Description: `Source code location of the image.`,
+												},
+											},
+										},
+									},
 								},
 							},
 						},
@@ -2247,6 +2266,7 @@ func flattenCloudRunV2WorkerPoolTemplateContainers(v interface{}, d *schema.Reso
 			"working_dir":      flattenCloudRunV2WorkerPoolTemplateContainersWorkingDir(original["workingDir"], d, config),
 			"liveness_probe":   flattenCloudRunV2WorkerPoolTemplateContainersLivenessProbe(original["livenessProbe"], d, config),
 			"startup_probe":    flattenCloudRunV2WorkerPoolTemplateContainersStartupProbe(original["startupProbe"], d, config),
+			"build_info":       flattenCloudRunV2WorkerPoolTemplateContainersBuildInfo(original["buildInfo"], d, config),
 		})
 	}
 	return transformed
@@ -2841,6 +2861,29 @@ func flattenCloudRunV2WorkerPoolTemplateContainersStartupProbeGrpcPort(v interfa
 }
 
 func flattenCloudRunV2WorkerPoolTemplateContainersStartupProbeGrpcService(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenCloudRunV2WorkerPoolTemplateContainersBuildInfo(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["function_target"] =
+		flattenCloudRunV2WorkerPoolTemplateContainersBuildInfoFunctionTarget(original["functionTarget"], d, config)
+	transformed["source_location"] =
+		flattenCloudRunV2WorkerPoolTemplateContainersBuildInfoSourceLocation(original["sourceLocation"], d, config)
+	return []interface{}{transformed}
+}
+func flattenCloudRunV2WorkerPoolTemplateContainersBuildInfoFunctionTarget(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenCloudRunV2WorkerPoolTemplateContainersBuildInfoSourceLocation(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	return v
 }
 
@@ -3446,7 +3489,7 @@ func expandCloudRunV2WorkerPoolScaling(v interface{}, d tpgresource.TerraformRes
 	transformedManualInstanceCount, err := expandCloudRunV2WorkerPoolScalingManualInstanceCount(original["manual_instance_count"], d, config)
 	if err != nil {
 		return nil, err
-	} else {
+	} else if val := reflect.ValueOf(transformedManualInstanceCount); val.IsValid() && !tpgresource.IsEmptyValue(val) {
 		transformed["manualInstanceCount"] = transformedManualInstanceCount
 	}
 
@@ -3465,8 +3508,27 @@ func expandCloudRunV2WorkerPoolScalingMaxInstanceCount(v interface{}, d tpgresou
 	return v, nil
 }
 
+// expandCloudRunV2WorkerPoolScalingManualInstanceCount preserves sending `manualInstanceCount: 0`
+// for manual scaling while omitting `manualInstanceCount` when automatic scaling is configured.
 func expandCloudRunV2WorkerPoolScalingManualInstanceCount(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
-	return v, nil
+	val, ok := v.(int)
+	if !ok {
+		return nil, nil
+	}
+	if val != 0 {
+		return val, nil
+	}
+	if d.Get("scaling.0.scaling_mode") == "AUTOMATIC" {
+		return nil, nil
+	}
+	if min, ok := d.Get("scaling.0.min_instance_count").(int); ok && min != 0 {
+		return nil, nil
+	}
+	if max, ok := d.Get("scaling.0.max_instance_count").(int); ok && max != 0 {
+		return nil, nil
+	}
+	zero := int64(0)
+	return &zero, nil
 }
 
 func expandCloudRunV2WorkerPoolTemplate(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
@@ -4018,6 +4080,13 @@ func expandCloudRunV2WorkerPoolTemplateContainers(v interface{}, d tpgresource.T
 			return nil, err
 		} else if val := reflect.ValueOf(transformedStartupProbe); val.IsValid() && !tpgresource.IsEmptyValue(val) {
 			transformed["startupProbe"] = transformedStartupProbe
+		}
+
+		transformedBuildInfo, err := expandCloudRunV2WorkerPoolTemplateContainersBuildInfo(original["build_info"], d, config)
+		if err != nil {
+			return nil, err
+		} else if val := reflect.ValueOf(transformedBuildInfo); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+			transformed["buildInfo"] = transformedBuildInfo
 		}
 
 		req = append(req, transformed)
@@ -4695,6 +4764,43 @@ func expandCloudRunV2WorkerPoolTemplateContainersStartupProbeGrpcPort(v interfac
 }
 
 func expandCloudRunV2WorkerPoolTemplateContainersStartupProbeGrpcService(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandCloudRunV2WorkerPoolTemplateContainersBuildInfo(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedFunctionTarget, err := expandCloudRunV2WorkerPoolTemplateContainersBuildInfoFunctionTarget(original["function_target"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedFunctionTarget); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["functionTarget"] = transformedFunctionTarget
+	}
+
+	transformedSourceLocation, err := expandCloudRunV2WorkerPoolTemplateContainersBuildInfoSourceLocation(original["source_location"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedSourceLocation); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["sourceLocation"] = transformedSourceLocation
+	}
+
+	return transformed, nil
+}
+
+func expandCloudRunV2WorkerPoolTemplateContainersBuildInfoFunctionTarget(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandCloudRunV2WorkerPoolTemplateContainersBuildInfoSourceLocation(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
 	return v, nil
 }
 

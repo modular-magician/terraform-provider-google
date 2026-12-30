@@ -32,7 +32,7 @@ import (
 	"github.com/hashicorp/terraform-provider-google/google/acctest"
 	"github.com/hashicorp/terraform-provider-google/google/envvar"
 	_ "github.com/hashicorp/terraform-provider-google/google/services/certificatemanager"
-	_ "github.com/hashicorp/terraform-provider-google/google/services/compute"
+	"github.com/hashicorp/terraform-provider-google/google/services/compute"
 )
 
 var (
@@ -55,6 +55,8 @@ func TestAccComputeTargetSslProxyListQuery_generated(t *testing.T) {
 		"project":               envvar.GetTestProjectFromEnv(),
 		"random_suffix":         randomSuffix,
 	}
+
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/targetSslProxies", compute.ComputeTargetSslProxyApiVersion)
 
 	var listDisplayName acctest.ListDisplayName
 	var listScope acctest.ListScopeCapture

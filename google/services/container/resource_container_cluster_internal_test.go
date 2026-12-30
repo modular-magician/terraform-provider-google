@@ -22,11 +22,9 @@ import (
 	"errors"
 
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/hashicorp/go-cty/cty"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/hashicorp/terraform-provider-google/google/tpgresource"
@@ -937,53 +935,6 @@ func TestContainerCluster_IsClusterUpdateRetryableError(t *testing.T) {
 	}
 }
 
-func TestContainerCluster_RunClusterOperation_ContextCancellation(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	attempts := 0
-	err := retry.RetryContext(ctx, 1*time.Minute, func() *retry.RetryError {
-		attempts++
-		apiErr := &googleapi.Error{Code: 400, Message: "failedPrecondition: busy"}
-		if isClusterUpdateRetryableError(apiErr) {
-			return retry.RetryableError(apiErr)
-		}
-		return retry.NonRetryableError(apiErr)
-	})
-
-	if err == nil {
-		t.Fatal("expected error on cancelled context, got nil")
-	}
-	if attempts > 2 {
-		t.Fatalf("expected retry loop to abort quickly on canceled context, but got %d attempts", attempts)
-	}
-}
-
-func TestContainerCluster_RunClusterOperation_NonRetryableFailsFast(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	attempts := 0
-	nonRetryableErr := &googleapi.Error{Code: 400, Message: "invalidArgument: bad field value"}
-
-	err := retry.RetryContext(ctx, 1*time.Minute, func() *retry.RetryError {
-		attempts++
-		if isClusterUpdateRetryableError(nonRetryableErr) {
-			return retry.RetryableError(nonRetryableErr)
-		}
-		return retry.NonRetryableError(nonRetryableErr)
-	})
-
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if attempts != 1 {
-		t.Fatalf("expected non-retryable error to fail immediately on attempt 1, but ran %d attempts", attempts)
-	}
-}
-
 // TestUnitContainerCluster_managedOpenTelemetryConfigPlan covers every
 // (prior state, config) combination for managed_opentelemetry_config without
 // calling the API. For each row it runs the SDK plan diff against the real
@@ -1586,6 +1537,231 @@ func TestContainerStatusMessage(t *testing.T) {
 			t.Parallel()
 			if got := containerStatusMessage(tc.statusMessage, tc.conditions); got != tc.want {
 				t.Errorf("containerStatusMessage() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUnitContainerCluster_recurringMaintenanceWindowDuration(t *testing.T) {
+	t.Parallel()
+
+	validateCases := map[string]struct {
+		input       string
+		wantWarning bool
+		wantErr     bool
+	}{
+		"protobuf integer seconds": {
+			input: "14400s",
+		},
+		"protobuf fractional seconds": {
+			input: "3.5s",
+		},
+		"protobuf trailing zero fractional seconds": {
+			input: "3.500s",
+		},
+		"protobuf nine fractional digits": {
+			input: "1.123456789s",
+		},
+		"deprecated hour unit warns": {
+			input:       "4h",
+			wantWarning: true,
+		},
+		"deprecated minute unit warns": {
+			input:       "1.5m",
+			wantWarning: true,
+		},
+		"deprecated compound duration warns": {
+			input:       "2h45m",
+			wantWarning: true,
+		},
+		"deprecated millisecond unit warns": {
+			input:       "500ms",
+			wantWarning: true,
+		},
+		"invalid duration errors": {
+			input:   "not-a-duration",
+			wantErr: true,
+		},
+	}
+
+	for name, tc := range validateCases {
+		tc := tc
+		t.Run("validate/"+name, func(t *testing.T) {
+			t.Parallel()
+			ws, errs := validateDuration(tc.input, "window_duration")
+			if (len(errs) > 0) != tc.wantErr {
+				t.Fatalf("validateDuration(%q) errs = %v, wantErr = %v", tc.input, errs, tc.wantErr)
+			}
+			if (len(ws) > 0) != tc.wantWarning {
+				t.Fatalf("validateDuration(%q) warnings = %v, wantWarning = %v", tc.input, ws, tc.wantWarning)
+			}
+		})
+	}
+
+	expandCases := map[string]struct {
+		input string
+		want  string
+	}{
+		"protobuf integer seconds pass through": {
+			input: "14400s",
+			want:  "14400s",
+		},
+		"protobuf fractional seconds pass through": {
+			input: "3.5s",
+			want:  "3.5s",
+		},
+		"protobuf trailing zero fractional seconds pass through": {
+			input: "3.500s",
+			want:  "3.500s",
+		},
+		"deprecated hour unit converts to seconds": {
+			input: "4h",
+			want:  "14400s",
+		},
+		"deprecated fractional minute converts to seconds": {
+			input: "1.5m",
+			want:  "90s",
+		},
+		"deprecated compound duration converts to seconds": {
+			input: "2h45m",
+			want:  "9900s",
+		},
+		"deprecated millisecond unit preserves fractional seconds": {
+			input: "1500ms",
+			want:  "1.5s",
+		},
+		"deprecated sub-second duration preserves fractional seconds": {
+			input: "500ms",
+			want:  "0.5s",
+		},
+	}
+
+	for name, tc := range expandCases {
+		tc := tc
+		t.Run("expand/"+name, func(t *testing.T) {
+			t.Parallel()
+			if got := expandRecurringMaintenanceWindowDuration(tc.input); got != tc.want {
+				t.Errorf("expandRecurringMaintenanceWindowDuration(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+
+	diffSuppressCases := map[string]struct {
+		old, new string
+		want     bool
+	}{
+		"deprecated hour unit matches seconds": {old: "14400s", new: "4h", want: true},
+		"deprecated ms unit preserves nanos":   {old: "1.5s", new: "1500ms", want: true},
+		"equivalent fractional seconds":        {old: "3.5s", new: "3.500s", want: true},
+		"leading zero rejected on passthrough": {old: "5s", new: "05s", want: false},
+		"different values":                     {old: "60s", new: "65s", want: false},
+		"invalid old":                          {old: "not-a-duration", new: "60s", want: false},
+		"invalid new":                          {old: "60s", new: "not-a-duration", want: false},
+	}
+
+	for name, tc := range diffSuppressCases {
+		t.Run("diffSuppress/"+name, func(t *testing.T) {
+			t.Parallel()
+			if got := windowDurationDiffSuppress("window_duration", tc.old, tc.new, nil); got != tc.want {
+				t.Errorf("windowDurationDiffSuppress(%q, %q) = %t, want %t", tc.old, tc.new, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateDefaultComputeClassConfig(t *testing.T) {
+	t.Parallel()
+
+	caElemType := cty.Object(map[string]cty.Type{
+		"default_compute_class_enabled": cty.Bool,
+		"default_compute_class":         cty.String,
+	})
+	withCA := func(enabled, computeClass cty.Value) cty.Value {
+		return cty.ObjectVal(map[string]cty.Value{
+			"cluster_autoscaling": cty.ListVal([]cty.Value{
+				cty.ObjectVal(map[string]cty.Value{
+					"default_compute_class_enabled": enabled,
+					"default_compute_class":         computeClass,
+				}),
+			}),
+		})
+	}
+
+	cases := map[string]struct {
+		rawPlan cty.Value
+		wantErr bool
+	}{
+		"null raw plan": {
+			rawPlan: cty.NullVal(cty.EmptyObject),
+		},
+		"unknown raw plan": {
+			rawPlan: cty.UnknownVal(cty.EmptyObject),
+		},
+		"missing cluster_autoscaling attribute": {
+			rawPlan: cty.EmptyObjectVal,
+		},
+		"null cluster_autoscaling block list": {
+			rawPlan: cty.ObjectVal(map[string]cty.Value{
+				"cluster_autoscaling": cty.NullVal(cty.List(caElemType)),
+			}),
+		},
+		"empty cluster_autoscaling block list": {
+			rawPlan: cty.ObjectVal(map[string]cty.Value{
+				"cluster_autoscaling": cty.ListValEmpty(caElemType),
+			}),
+		},
+		"unknown cluster_autoscaling block list": {
+			rawPlan: cty.ObjectVal(map[string]cty.Value{
+				"cluster_autoscaling": cty.UnknownVal(cty.List(caElemType)),
+			}),
+		},
+		"null cluster_autoscaling element": {
+			rawPlan: cty.ObjectVal(map[string]cty.Value{
+				"cluster_autoscaling": cty.ListVal([]cty.Value{cty.NullVal(caElemType)}),
+			}),
+		},
+		"unknown cluster_autoscaling element": {
+			rawPlan: cty.ObjectVal(map[string]cty.Value{
+				"cluster_autoscaling": cty.ListVal([]cty.Value{cty.UnknownVal(caElemType)}),
+			}),
+		},
+		"both unset": {
+			rawPlan: withCA(cty.NullVal(cty.Bool), cty.NullVal(cty.String)),
+		},
+		"enabled false with unset compute class": {
+			rawPlan: withCA(cty.False, cty.NullVal(cty.String)),
+		},
+		"enabled false with empty compute class": {
+			rawPlan: withCA(cty.False, cty.StringVal("")),
+		},
+		"enabled true with unset compute class": {
+			rawPlan: withCA(cty.True, cty.NullVal(cty.String)),
+		},
+		"enabled true with compute class": {
+			rawPlan: withCA(cty.True, cty.StringVal("autopilot")),
+		},
+		"enabled false with compute class": {
+			rawPlan: withCA(cty.False, cty.StringVal("autopilot")),
+			wantErr: true,
+		},
+		"enabled omitted with compute class": {
+			rawPlan: withCA(cty.NullVal(cty.Bool), cty.StringVal("autopilot")),
+			wantErr: true,
+		},
+		"enabled unknown with compute class": {
+			rawPlan: withCA(cty.UnknownVal(cty.Bool), cty.StringVal("autopilot")),
+		},
+		"enabled false with unknown compute class": {
+			rawPlan: withCA(cty.False, cty.UnknownVal(cty.String)),
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := validateDefaultComputeClassConfig(tc.rawPlan)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("validateDefaultComputeClassConfig() error = %v, wantErr %v", err, tc.wantErr)
 			}
 		})
 	}

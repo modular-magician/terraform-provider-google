@@ -218,6 +218,55 @@ Cloud Pub/Sub topic. Not having adequate permissions will cause the calls that s
 				},
 				ConflictsWith: []string{"notification_config"},
 			},
+			"stream_configs": {
+				Type:     schema.TypeList,
+				Optional: true,
+				Description: `To enable streaming to BigQuery, configure the streamConfigs object in your DICOM store.
+streamConfigs is an array, so you can specify multiple BigQuery destinations. You can stream metadata from a single DICOM store to up to five BigQuery tables in a BigQuery dataset.`,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"bigquery_destination": {
+							Type:        schema.TypeList,
+							Required:    true,
+							Description: `BigQueryDestination to include a fully qualified BigQuery table URI where DICOM instance metadata will be streamed.`,
+							MaxItems:    1,
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"table_uri": {
+										Type:        schema.TypeString,
+										Required:    true,
+										Description: `a fully qualified BigQuery table URI where DICOM instance metadata will be streamed.`,
+									},
+									"include_source_store": {
+										Type:        schema.TypeBool,
+										Optional:    true,
+										Description: `If true, the source store name will be included as a column in the BigQuery schema.`,
+									},
+									"schema_flattened": {
+										Type:     schema.TypeList,
+										Optional: true,
+										Description: `Setting this field will use flattened DICOM instances schema for the BigQuery table.
+The flattened schema will have one column for each DICOM tag.`,
+										MaxItems: 1,
+										Elem: &schema.Resource{
+											Schema: map[string]*schema.Schema{},
+										},
+									},
+									"schema_json": {
+										Type:        schema.TypeList,
+										Optional:    true,
+										Description: `Setting this field will store all the DICOM tags as a JSON type in a single column.`,
+										MaxItems:    1,
+										Elem: &schema.Resource{
+											Schema: map[string]*schema.Schema{},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
 			"effective_labels": {
 				Type:        schema.TypeMap,
 				Computed:    true,
@@ -279,6 +328,12 @@ func resourceHealthcareDicomStoreCreate(d *schema.ResourceData, meta interface{}
 		return err
 	} else if v, ok := d.GetOkExists("notification_configs"); !tpgresource.IsEmptyValue(reflect.ValueOf(notificationConfigsProp)) && (ok || !reflect.DeepEqual(v, notificationConfigsProp)) {
 		obj["notificationConfigs"] = notificationConfigsProp
+	}
+	streamConfigsProp, err := expandHealthcareDicomStoreStreamConfigs(d.Get("stream_configs"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("stream_configs"); !tpgresource.IsEmptyValue(reflect.ValueOf(streamConfigsProp)) && (ok || !reflect.DeepEqual(v, streamConfigsProp)) {
+		obj["streamConfigs"] = streamConfigsProp
 	}
 	effectiveLabelsProp, err := expandHealthcareDicomStoreEffectiveLabels(d.Get("effective_labels"), d, config)
 	if err != nil {
@@ -479,6 +534,12 @@ func resourceHealthcareDicomStoreUpdate(d *schema.ResourceData, meta interface{}
 	} else if v, ok := d.GetOkExists("notification_configs"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, notificationConfigsProp)) {
 		obj["notificationConfigs"] = notificationConfigsProp
 	}
+	streamConfigsProp, err := expandHealthcareDicomStoreStreamConfigs(d.Get("stream_configs"), d, config)
+	if err != nil {
+		return err
+	} else if v, ok := d.GetOkExists("stream_configs"); !tpgresource.IsEmptyValue(reflect.ValueOf(v)) && (ok || !reflect.DeepEqual(v, streamConfigsProp)) {
+		obj["streamConfigs"] = streamConfigsProp
+	}
 	effectiveLabelsProp, err := expandHealthcareDicomStoreEffectiveLabels(d.Get("effective_labels"), d, config)
 	if err != nil {
 		return err
@@ -501,6 +562,10 @@ func resourceHealthcareDicomStoreUpdate(d *schema.ResourceData, meta interface{}
 
 	if d.HasChange("notification_configs") {
 		updateMask = append(updateMask, "notificationConfigs")
+	}
+
+	if d.HasChange("stream_configs") {
+		updateMask = append(updateMask, "streamConfigs")
 	}
 
 	if d.HasChange("effective_labels") {
@@ -686,6 +751,68 @@ func flattenHealthcareDicomStoreNotificationConfigsPubsubTopic(v interface{}, d 
 	return v
 }
 
+func flattenHealthcareDicomStoreStreamConfigs(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return v
+	}
+	l := v.([]interface{})
+	transformed := make([]interface{}, 0, len(l))
+	for i, raw := range l {
+		_ = i
+		original := raw.(map[string]interface{})
+		if len(original) < 1 {
+			// Do not include empty json objects coming back from the api
+			continue
+		}
+		transformed = append(transformed, map[string]interface{}{
+			"bigquery_destination": flattenHealthcareDicomStoreStreamConfigsBigqueryDestination(original["bigqueryDestination"], d, config),
+		})
+	}
+	return transformed
+}
+func flattenHealthcareDicomStoreStreamConfigsBigqueryDestination(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	original := v.(map[string]interface{})
+	if len(original) == 0 {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	transformed["table_uri"] =
+		flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationTableUri(original["tableUri"], d, config)
+	transformed["include_source_store"] =
+		flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationIncludeSourceStore(original["includeSourceStore"], d, config)
+	transformed["schema_flattened"] =
+		flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaFlattened(original["schemaFlattened"], d, config)
+	transformed["schema_json"] =
+		flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaJson(original["schemaJson"], d, config)
+	return []interface{}{transformed}
+}
+func flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationTableUri(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationIncludeSourceStore(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	return v
+}
+
+func flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaFlattened(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	return []interface{}{transformed}
+}
+
+func flattenHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaJson(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
+	if v == nil {
+		return nil
+	}
+	transformed := make(map[string]interface{})
+	return []interface{}{transformed}
+}
+
 func flattenHealthcareDicomStoreTerraformLabels(v interface{}, d *schema.ResourceData, config *transport_tpg.Config) interface{} {
 	if v == nil {
 		return v
@@ -775,6 +902,118 @@ func expandHealthcareDicomStoreNotificationConfigsPubsubTopic(v interface{}, d t
 	return v, nil
 }
 
+func expandHealthcareDicomStoreStreamConfigs(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	req := make([]interface{}, 0, len(l))
+	for _, raw := range l {
+		if raw == nil {
+			continue
+		}
+		original := raw.(map[string]interface{})
+		transformed := make(map[string]interface{})
+
+		transformedBigqueryDestination, err := expandHealthcareDicomStoreStreamConfigsBigqueryDestination(original["bigquery_destination"], d, config)
+		if err != nil {
+			return nil, err
+		} else if val := reflect.ValueOf(transformedBigqueryDestination); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+			transformed["bigqueryDestination"] = transformedBigqueryDestination
+		}
+
+		req = append(req, transformed)
+	}
+	return req, nil
+}
+
+func expandHealthcareDicomStoreStreamConfigsBigqueryDestination(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 || l[0] == nil {
+		return nil, nil
+	}
+	raw := l[0]
+	original := raw.(map[string]interface{})
+	transformed := make(map[string]interface{})
+
+	transformedTableUri, err := expandHealthcareDicomStoreStreamConfigsBigqueryDestinationTableUri(original["table_uri"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedTableUri); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["tableUri"] = transformedTableUri
+	}
+
+	transformedIncludeSourceStore, err := expandHealthcareDicomStoreStreamConfigsBigqueryDestinationIncludeSourceStore(original["include_source_store"], d, config)
+	if err != nil {
+		return nil, err
+	} else if val := reflect.ValueOf(transformedIncludeSourceStore); val.IsValid() && !tpgresource.IsEmptyValue(val) {
+		transformed["includeSourceStore"] = transformedIncludeSourceStore
+	}
+
+	transformedSchemaFlattened, err := expandHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaFlattened(original["schema_flattened"], d, config)
+	if err != nil {
+		return nil, err
+	} else {
+		transformed["schemaFlattened"] = transformedSchemaFlattened
+	}
+
+	transformedSchemaJson, err := expandHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaJson(original["schema_json"], d, config)
+	if err != nil {
+		return nil, err
+	} else {
+		transformed["schemaJson"] = transformedSchemaJson
+	}
+
+	return transformed, nil
+}
+
+func expandHealthcareDicomStoreStreamConfigsBigqueryDestinationTableUri(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandHealthcareDicomStoreStreamConfigsBigqueryDestinationIncludeSourceStore(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	return v, nil
+}
+
+func expandHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaFlattened(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 {
+		return nil, nil
+	}
+
+	if l[0] == nil {
+		transformed := make(map[string]interface{})
+		return transformed, nil
+	}
+	transformed := make(map[string]interface{})
+
+	return transformed, nil
+}
+
+func expandHealthcareDicomStoreStreamConfigsBigqueryDestinationSchemaJson(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (interface{}, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l := v.([]interface{})
+	if len(l) == 0 {
+		return nil, nil
+	}
+
+	if l[0] == nil {
+		transformed := make(map[string]interface{})
+		return transformed, nil
+	}
+	transformed := make(map[string]interface{})
+
+	return transformed, nil
+}
+
 func expandHealthcareDicomStoreEffectiveLabels(v interface{}, d tpgresource.TerraformResourceData, config *transport_tpg.Config) (map[string]string, error) {
 	if v == nil {
 		return map[string]string{}, nil
@@ -812,6 +1051,9 @@ func ResourceHealthcareDicomStoreFlatten(d *schema.ResourceData, meta interface{
 		return fmt.Errorf("Error reading DicomStore: %s", err)
 	}
 	if err = d.Set("notification_configs", flattenHealthcareDicomStoreNotificationConfigs(res["notificationConfigs"], d, config)); err != nil {
+		return fmt.Errorf("Error reading DicomStore: %s", err)
+	}
+	if err = d.Set("stream_configs", flattenHealthcareDicomStoreStreamConfigs(res["streamConfigs"], d, config)); err != nil {
 		return fmt.Errorf("Error reading DicomStore: %s", err)
 	}
 	if err = d.Set("terraform_labels", flattenHealthcareDicomStoreTerraformLabels(res["labels"], d, config)); err != nil {

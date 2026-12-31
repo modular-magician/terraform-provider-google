@@ -40,7 +40,16 @@ func init() {
 	}
 	// Add dependencies
 	s.Dependencies = []string{
+		"google_network_security_intercept_endpoint_group",
+		"google_network_security_intercept_deployment_group",
 		"google_network_security_firewall_endpoint_association",
+		"google_network_services_multicast_domain",
+		"google_network_services_gateway",
+		"google_compute_subnetwork",
+		"google_compute_router",
+		"google_compute_firewall",
+		"google_compute_ha_vpn_gateway",
+		"google_compute_network_attachment",
 	}
 
 	// Register the sweeper
@@ -135,11 +144,12 @@ func listAndActionComputeNetwork(action sweeper.ResourceAction) error {
 		pageUrl := listUrl
 		for {
 			res, err := transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-				Config:    config,
-				Method:    "GET",
-				Project:   config.Project,
-				RawURL:    pageUrl,
-				UserAgent: config.UserAgent,
+				Config:     config,
+				Method:     "GET",
+				Project:    config.Project,
+				RawURL:     pageUrl,
+				UserAgent:  config.UserAgent,
+				ApiVersion: ComputeNetworkApiVersion,
 			})
 			if err != nil {
 				log.Printf("[INFO][SWEEPER_LOG] Error in response from request %s: %s", pageUrl, err)
@@ -226,11 +236,12 @@ func deleteResourceComputeNetwork(config *transport_tpg.Config, d *tpgresource.R
 
 	// Don't wait on operations as we may have a lot to delete
 	_, err = transport_tpg.SendRequest(transport_tpg.SendRequestOptions{
-		Config:    config,
-		Method:    "DELETE",
-		Project:   config.Project,
-		RawURL:    url,
-		UserAgent: config.UserAgent,
+		Config:     config,
+		Method:     "DELETE",
+		Project:    config.Project,
+		RawURL:     url,
+		UserAgent:  config.UserAgent,
+		ApiVersion: ComputeNetworkApiVersion,
 	})
 	if err != nil {
 		log.Printf("[INFO][SWEEPER_LOG] Error deleting for url %s : %s", url, err)

@@ -58,6 +58,8 @@ fields:
     - api_field: template.client
     - api_field: template.clientVersion
     - api_field: template.containers.args
+    - api_field: template.containers.buildInfo.functionTarget
+    - api_field: template.containers.buildInfo.sourceLocation
     - api_field: template.containers.command
     - api_field: template.containers.dependsOn
     - api_field: template.containers.env.name
